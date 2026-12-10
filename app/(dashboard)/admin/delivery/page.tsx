@@ -1,12 +1,13 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { Loader2, Plus, Trash2 } from "lucide-react"
+import { Loader2, MapPinned, Plus, Search, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
 import { adminCard, adminField, AdminPageHeader } from "@/components/admin/admin-shell"
 import { Button } from "@/components/ui/button"
 import {
+  addNigerianStates,
   createLocation,
   createState,
   deleteLocation,
@@ -84,6 +85,9 @@ export default function AdminDeliveryPage() {
   const [locations, setLocations] = useState<Location[]>([])
   const [newState, setNewState] = useState("")
   const [newArea, setNewArea] = useState<Record<number, { name: string; fee: string }>>({})
+  const [query, setQuery] = useState("")
+  const [show, setShow] = useState<"all" | "live" | "setup">("all")
+  const [addingAll, setAddingAll] = useState(false)
 
   useEffect(() => {
     Promise.all([fetchAllStates(), fetchAllLocations()])
@@ -101,6 +105,38 @@ export default function AdminDeliveryPage() {
   }, [locations])
 
   const replaceLocation = (l: Location) => setLocations((prev) => prev.map((x) => (x.id === l.id ? l : x)))
+
+  /** A state is offered at checkout when it's switched on and has at least one switched-on area. */
+  const isLive = (s: State) => s.is_active && (byState.get(s.id) ?? []).some((l) => l.is_active)
+
+  const visibleStates = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    return [...(states ?? [])]
+      .filter((s) => !needle || s.name.toLowerCase().includes(needle) || (byState.get(s.id) ?? []).some((l) => l.name.toLowerCase().includes(needle)))
+      .filter((s) => (show === "live" ? isLive(s) : show === "setup" ? !isLive(s) : true))
+      .sort((a, b) => Number(isLive(b)) - Number(isLive(a)) || a.name.localeCompare(b.name))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [states, byState, query, show])
+
+  const liveCount = (states ?? []).filter(isLive).length
+  const areaCount = locations.filter((l) => l.is_active && l.state.is_active).length
+
+  const addAllNigeria = async () => {
+    setAddingAll(true)
+    try {
+      const res = await addNigerianStates()
+      setStates(res.states)
+      toast.success(
+        res.added
+          ? `Added ${res.added} state${res.added === 1 ? "" : "s"}. Add areas and fees to the ones you deliver to.`
+          : "All 36 states and FCT are already in your list."
+      )
+    } catch (err) {
+      toast.error("Couldn't add states", { description: errMsg(err) })
+    } finally {
+      setAddingAll(false)
+    }
+  }
 
   const addState = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -171,30 +207,92 @@ export default function AdminDeliveryPage() {
     <div className="max-w-4xl">
       <AdminPageHeader
         title="Delivery areas"
-        description="Where you deliver and what it costs. Customers pick from these at checkout. Switched-off areas are hidden."
+        description="Choose the states and areas you deliver to, and set a fee for each. Customers pick from these at checkout and see the fee before they pay."
+        actions={
+          <Button variant="outline" className="gap-1.5" onClick={addAllNigeria} disabled={addingAll || states === null}>
+            {addingAll ? <Loader2 className="size-4 animate-spin" /> : <MapPinned className="size-4" />}
+            Add all Nigerian states
+          </Button>
+        }
       />
 
-      <form onSubmit={addState} className={cn(adminCard, "flex gap-2 p-4")}>
-        <input value={newState} onChange={(e) => setNewState(e.target.value)} placeholder="Add a state, e.g. Oyo" className={adminField} />
-        <Button type="submit" className="h-10 shrink-0 gap-1.5" disabled={!newState.trim()}>
-          <Plus className="size-4" /> Add state
-        </Button>
-      </form>
+      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+        <div className={cn(adminCard, "p-4")}>
+          <p className="text-sm text-muted-foreground">States at checkout</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums">{liveCount}</p>
+        </div>
+        <div className={cn(adminCard, "p-4")}>
+          <p className="text-sm text-muted-foreground">Areas customers can pick</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums">{areaCount}</p>
+        </div>
+        <div className={cn(adminCard, "p-4")}>
+          <p className="text-sm text-muted-foreground">Still to set up</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums">{(states?.length ?? 0) - liveCount}</p>
+        </div>
+      </div>
+
+      <div className={cn(adminCard, "space-y-3 p-4")}>
+        <form onSubmit={addState} className="flex gap-2">
+          <input value={newState} onChange={(e) => setNewState(e.target.value)} placeholder="Add a state, e.g. Oyo" className={adminField} />
+          <Button type="submit" className="h-10 shrink-0 gap-1.5" disabled={!newState.trim()}>
+            <Plus className="size-4" /> Add state
+          </Button>
+        </form>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <label className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a state or area" className={cn(adminField, "pl-9")} />
+          </label>
+          <div className="flex gap-1">
+            {(
+              [
+                ["all", "All"],
+                ["live", "At checkout"],
+                ["setup", "Not set up"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setShow(value)}
+                className={cn(
+                  "rounded-full px-3 py-1.5 text-sm font-medium transition",
+                  show === value ? "bg-brand-800 text-cream" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
 
       <div className="mt-4 space-y-4">
         {states === null
           ? Array.from({ length: 2 }).map((_, i) => <div key={i} className="h-40 animate-pulse rounded-2xl bg-muted" />)
-          : states.map((s) => {
+          : visibleStates.map((s) => {
               const areas = byState.get(s.id) ?? []
               const draft = newArea[s.id] ?? { name: "", fee: "" }
+              const live = isLive(s)
               return (
                 <section key={s.id} className={cn(adminCard, !s.is_active && "opacity-70")}>
                   <header className="flex items-center gap-3 border-b border-border px-4 py-3">
-                    <h2 className="flex-1 font-semibold">
+                    <h2 className="flex flex-1 flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
                       {s.name}
-                      <span className="ml-2 text-xs font-normal text-muted-foreground">
+                      <span className="text-xs font-normal text-muted-foreground">
                         {areas.length} area{areas.length === 1 ? "" : "s"}
-                        {!s.is_active ? " · hidden from checkout" : ""}
+                      </span>
+                      <span
+                        className={cn(
+                          "rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                          live
+                            ? "bg-brand-50 text-brand-800"
+                            : s.is_active
+                              ? "bg-harvest-100 text-harvest-700"
+                              : "bg-muted text-muted-foreground"
+                        )}
+                      >
+                        {live ? "Shown at checkout" : s.is_active ? "Add an area to show at checkout" : "Switched off"}
                       </span>
                     </h2>
                     <Toggle on={s.is_active} onChange={(v) => toggleState(s, v)} label={`Deliver to ${s.name}`} />
@@ -248,9 +346,17 @@ export default function AdminDeliveryPage() {
               )
             })}
         {states && states.length === 0 ? (
-          <p className={cn(adminCard, "p-8 text-center text-muted-foreground")}>
-            No delivery areas yet. Customers can’t check out until you add at least one state and area.
-          </p>
+          <div className={cn(adminCard, "p-8 text-center")}>
+            <p className="font-semibold">No delivery areas yet</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Customers can’t check out until you add at least one state with an area and fee.
+            </p>
+            <Button className="mt-4 gap-1.5" onClick={addAllNigeria} disabled={addingAll}>
+              <MapPinned className="size-4" /> Add all Nigerian states
+            </Button>
+          </div>
+        ) : states && visibleStates.length === 0 ? (
+          <p className={cn(adminCard, "p-8 text-center text-muted-foreground")}>No states match.</p>
         ) : null}
       </div>
     </div>

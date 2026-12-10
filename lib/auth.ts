@@ -474,6 +474,9 @@ export const createState = (data: { name: string; code?: string; is_active?: boo
 export const updateState = (id: number, data: Partial<{ name: string; code: string; is_active: boolean }>) =>
   adminWrite<State>(`/api/orders/states/${id}/`, "PATCH", data)
 export const deleteState = (id: number) => adminWrite<void>(`/api/orders/states/${id}/`, "DELETE")
+/** Adds any of Nigeria's 36 states + FCT that are missing. */
+export const addNigerianStates = () =>
+  adminWrite<{ added: number; states: State[] }>("/api/orders/states/add_nigeria/", "POST")
 
 export async function fetchAllLocations(): Promise<Location[]> {
   const res = await fetchWithAuth(`${API_BASE}/api/orders/locations/?all=1`, { cache: "no-store" })
@@ -494,6 +497,8 @@ export type State = {
   name: string
   code: string
   is_active: boolean
+  /** Number of switched-on delivery areas. */
+  area_count?: number
 }
 
 export type Location = {

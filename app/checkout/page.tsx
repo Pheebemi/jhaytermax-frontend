@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { ArrowLeft, Loader2, Lock } from "lucide-react"
+import { ArrowLeft, Loader2, Lock, Truck } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -24,11 +24,17 @@ import { saveOrder } from "@/lib/orders"
 
 const CONTACT_KEY = "jhaytermax-contact"
 
+/** "₦2,500", or "Free delivery" when the admin set the fee to 0. */
+function deliveryLabel(fee: string | number, free = "Free delivery") {
+  return Number(fee) > 0 ? formatNaira(Number(fee)) : free
+}
+
 export default function CheckoutPage() {
   const router = useRouter()
   const { state, subtotal, clear } = useCart()
   const [loading, setLoading] = useState(false)
   const [states, setStates] = useState<State[]>([])
+  const [statesLoaded, setStatesLoaded] = useState(false)
   const [locations, setLocations] = useState<Location[]>([])
   const [selectedStateId, setSelectedStateId] = useState<number | null>(null)
   const [selectedLocationId, setSelectedLocationId] = useState<number | null>(null)
@@ -68,6 +74,8 @@ export default function CheckoutPage() {
         setStates(s)
       } catch (err: any) {
         toast.error("Failed to load states", { description: err?.message })
+      } finally {
+        setStatesLoaded(true)
       }
     }
     load()
@@ -280,11 +288,26 @@ export default function CheckoutPage() {
                     <option value="">{selectedStateId ? "Select your area" : "Choose a state first"}</option>
                     {locations.map((location) => (
                       <option key={location.id} value={location.id}>
-                        {location.name} - {formatNaira(Number(location.delivery_fee))}
+                        {location.name} · {deliveryLabel(location.delivery_fee)}
                       </option>
                     ))}
                   </select>
                 </div>
+
+                {selectedLocation ? (
+                  <p className="flex items-center gap-2 rounded-xl bg-brand-50 px-4 py-3 text-sm text-brand-900 sm:col-span-2">
+                    <Truck className="size-4 shrink-0 text-brand-600" />
+                    <span>
+                      Delivery to <span className="font-semibold capitalize">{selectedLocation.name}</span>,{" "}
+                      {selectedLocation.state.name}:{" "}
+                      <span className="font-semibold">{deliveryLabel(selectedLocation.delivery_fee)}</span>
+                    </span>
+                  </p>
+                ) : statesLoaded && states.length === 0 ? (
+                  <p className="rounded-xl bg-harvest-100 px-4 py-3 text-sm text-harvest-700 sm:col-span-2">
+                    We’re not taking delivery orders online just yet. Please check back soon.
+                  </p>
+                ) : null}
 
                 <div className="sm:col-span-2">
                   <Label htmlFor="detailed_address">
@@ -351,7 +374,7 @@ export default function CheckoutPage() {
               <div className="flex justify-between">
                 <dt className="text-muted-foreground">Delivery</dt>
                 <dd className="tabular-nums">
-                  {selectedLocation ? formatNaira(Number(selectedLocation.delivery_fee)) : <span className="text-muted-foreground">Choose an area</span>}
+                  {selectedLocation ? deliveryLabel(selectedLocation.delivery_fee, "Free") : <span className="text-muted-foreground">Choose an area</span>}
                 </dd>
               </div>
             </dl>
