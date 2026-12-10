@@ -52,7 +52,7 @@ const steps = [
   },
   {
     title: "Pay safely, relax",
-    description: "Checkout securely with Flutterwave and follow your order from your account.",
+    description: "Pay securely with Paystack by card, bank transfer or USSD, then track your order.",
     icon: PackageCheck,
   },
 ]

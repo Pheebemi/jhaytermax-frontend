@@ -48,7 +48,7 @@ export function AuthShell({
             <ul className="mt-10 space-y-4 text-cream/80">
               <li className="flex items-center gap-3"><BadgeCheck className="size-5 text-harvest-300" /> Quality-checked before every delivery</li>
               <li className="flex items-center gap-3"><Truck className="size-5 text-harvest-300" /> Delivery fees shown upfront</li>
-              <li className="flex items-center gap-3"><ShieldCheck className="size-5 text-harvest-300" /> Secure payments with Flutterwave</li>
+              <li className="flex items-center gap-3"><ShieldCheck className="size-5 text-harvest-300" /> Secure payments with Paystack</li>
             </ul>
           </div>
         </div>

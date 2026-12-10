@@ -198,10 +198,23 @@ function OrderDetail({
                 <dd className="tabular-nums">{formatNaira(Number(order.delivery_fee))}</dd>
               </div>
               <div className="flex justify-between text-base font-semibold">
-                <dt>Total</dt>
+                <dt>Order total</dt>
                 <dd className="tabular-nums">{formatNaira(Number(order.total_amount))}</dd>
               </div>
             </dl>
+            {order.payment ? (
+              <div className="mt-3 rounded-lg bg-brand-50 p-3 text-sm text-brand-900">
+                <p>
+                  Customer paid <span className="font-semibold">{formatNaira(Number(order.payment.amount))}</span>
+                  {Number(order.payment.fee) > 0 ? (
+                    <> including a {formatNaira(Number(order.payment.fee))} payment fee</>
+                  ) : null}{" "}
+                  via <span className="capitalize">{order.payment.provider}</span>
+                  {order.payment.method ? <> ({order.payment.method.replace(/_/g, " ")})</> : null}.
+                </p>
+                <p className="mt-1 text-xs text-brand-800/80">Reference: <span className="font-mono">{order.payment.reference}</span></p>
+              </div>
+            ) : null}
           </section>
 
           <p className="text-xs text-muted-foreground">

@@ -138,7 +138,7 @@ export default function CartPage() {
             </Link>
           </Button>
           <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-            <Lock className="size-3.5" /> Secure payment with Flutterwave
+            <Lock className="size-3.5" /> Secure payment with Paystack
           </p>
         </aside>
       </div>

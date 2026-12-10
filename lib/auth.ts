@@ -320,6 +320,15 @@ export type Order = {
   customer_phone: string
   status: string
   payment_status: PaymentState
+  /** The successful payment: what the customer paid, including the payment fee. */
+  payment?: {
+    provider: string
+    amount: string
+    fee: string
+    reference: string
+    method: string
+    paid_at: string | null
+  } | null
   total_amount: string
   shipping_address: string
   delivery_location: number | null
@@ -538,6 +547,8 @@ export async function fetchLocations(stateId?: number): Promise<Location[]> {
 // Payments
 export type Payment = {
   id: number
+  provider?: "paystack" | "flutterwave"
+  fee?: string
   order: number
   order_id: string
   user: number
@@ -557,6 +568,23 @@ export type Payment = {
   created_at: string
   updated_at: string
   paid_at: string | null
+}
+
+export type FeeQuote = {
+  provider: string
+  passes_fee_to_customer: boolean
+  amount: number
+  fee: number
+  total: number
+}
+
+/** The payment fee the customer would pay on top of `amount` (decided by the backend). */
+export async function fetchFeeQuote(amount: number): Promise<FeeQuote> {
+  const res = await fetch(`${API_BASE}/api/payments/payments/fee_quote/?amount=${encodeURIComponent(amount.toFixed(2))}`, {
+    cache: "no-store",
+  })
+  if (!res.ok) throw new Error(await readError(res, "Couldn't work out the payment fee"))
+  return res.json()
 }
 
 export async function initiatePayment(data: {

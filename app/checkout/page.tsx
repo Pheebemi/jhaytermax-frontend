@@ -14,9 +14,11 @@ import { formatNaira } from "@/lib/currency"
 import {
   createOrder,
   ensureProfileWithRefresh,
+  fetchFeeQuote,
   fetchStates,
   fetchLocations,
   getTokens,
+  type FeeQuote,
   type State,
   type Location,
 } from "@/lib/auth"
@@ -107,6 +109,26 @@ export default function CheckoutPage() {
   const totalAmount = useMemo(() => {
     return subtotal + Number(selectedLocation?.delivery_fee || 0)
   }, [subtotal, selectedLocation])
+
+  // The payment fee (Paystack's charge, paid by the customer) is worked out by the
+  // backend so it always matches what the customer is actually charged.
+  const [quote, setQuote] = useState<FeeQuote | null>(null)
+  useEffect(() => {
+    if (totalAmount <= 0) return
+    let live = true
+    const t = setTimeout(() => {
+      fetchFeeQuote(totalAmount)
+        .then((q) => live && setQuote(q))
+        .catch(() => live && setQuote(null))
+    }, 200)
+    return () => {
+      live = false
+      clearTimeout(t)
+    }
+  }, [totalAmount])
+  const currentQuote = quote && Math.abs(quote.amount - totalAmount) < 0.01 ? quote : null
+  const paymentFee = currentQuote?.passes_fee_to_customer ? currentQuote.fee : 0
+  const amountToPay = totalAmount + paymentFee
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -348,7 +370,7 @@ export default function CheckoutPage() {
               ) : (
                 <>
                   <Lock className="size-4" />
-                  {`Place order & pay · ${formatNaira(totalAmount)}`}
+                  {`Place order & pay · ${formatNaira(amountToPay)}`}
                 </>
               )}
             </Button>
@@ -377,11 +399,25 @@ export default function CheckoutPage() {
                   {selectedLocation ? deliveryLabel(selectedLocation.delivery_fee, "Free") : <span className="text-muted-foreground">Choose an area</span>}
                 </dd>
               </div>
+              {currentQuote?.passes_fee_to_customer || !currentQuote ? (
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted-foreground">
+                    Payment fee
+                    <span className="block text-xs">Charged by Paystack, our payment provider</span>
+                  </dt>
+                  <dd className="tabular-nums">
+                    {currentQuote ? formatNaira(paymentFee) : <span className="text-muted-foreground">Calculating…</span>}
+                  </dd>
+                </div>
+              ) : null}
             </dl>
             <div className="mt-5 flex items-baseline justify-between border-t border-border pt-5">
-              <span className="font-semibold">Total</span>
-              <span className="text-2xl font-bold tracking-tight tabular-nums text-brand-900">{formatNaira(totalAmount)}</span>
+              <span className="font-semibold">Total to pay</span>
+              <span className="text-2xl font-bold tracking-tight tabular-nums text-brand-900">{formatNaira(amountToPay)}</span>
             </div>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Card payments from outside Nigeria may cost slightly more; Paystack shows the exact amount before you pay.
+            </p>
           </aside>
         </div>
     </main>

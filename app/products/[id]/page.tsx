@@ -15,7 +15,7 @@ import { fetchProduct, fetchProducts, type Product } from "@/lib/auth"
 const assurances = [
   { icon: ShieldCheck, title: "Quality-checked", text: "Inspected and packed before it leaves us." },
   { icon: Truck, title: "Delivered to you", text: "Delivery fee shown at checkout, by location." },
-  { icon: PackageCheck, title: "Secure payment", text: "Pay safely through Flutterwave." },
+  { icon: PackageCheck, title: "Secure payment", text: "Pay safely through Paystack." },
 ]
 
 export default function ProductDetailPage() {

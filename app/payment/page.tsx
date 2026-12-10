@@ -18,7 +18,7 @@ function PaymentContent() {
   const saved = Number.isFinite(orderId) ? findSavedOrder({ id: orderId }) : undefined
   const token = searchParams.get("token") || saved?.token || ""
 
-  // Resolves to an error message, or redirects to Flutterwave.
+  // Resolves to an error message, or redirects to the payment page (Paystack).
   const begin = (): Promise<string | null> => {
     if (!Number.isFinite(orderId) || orderId <= 0) {
       return Promise.resolve("This payment link is incomplete. Please open your order and try paying again.")
@@ -68,7 +68,7 @@ function PaymentContent() {
           <Loader2 className="size-10 animate-spin text-brand-600" />
           <h1 className="mt-6 font-display text-3xl font-semibold text-brand-950">Taking you to secure payment…</h1>
           <p className="mt-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-            <Lock className="size-3.5" /> Payments are processed by Flutterwave
+            <Lock className="size-3.5" /> Payments are processed securely by Paystack
           </p>
         </>
       )}

@@ -18,6 +18,7 @@ function PaymentCallbackContent() {
   const [message, setMessage] = useState("")
   const [orderRef, setOrderRef] = useState<string | null>(null)
   const [amount, setAmount] = useState<number | null>(null)
+  const [fee, setFee] = useState(0)
   const retryRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const retried = useRef(false)
 
@@ -25,7 +26,8 @@ function PaymentCallbackContent() {
   const trackLink = orderRef ? trackHref(orderRef, saved?.token) : "/track"
 
   const verify = async (isRetry = false) => {
-    const txRef = searchParams.get("tx_ref")
+    // Paystack sends ?reference= (and ?trxref=); Flutterwave sent ?tx_ref=.
+    const txRef = searchParams.get("reference") || searchParams.get("trxref") || searchParams.get("tx_ref")
     if (!txRef) {
       setView("failed")
       setMessage("We couldn't find the payment reference. If you were charged, your order will update automatically.")
@@ -42,6 +44,7 @@ function PaymentCallbackContent() {
       const payment = await verifyPayment(txRef)
       setOrderRef(payment.order_id)
       setAmount(Number(payment.amount))
+      setFee(Number(payment.fee || 0))
       if (payment.status === "successful") {
         setView("success")
       } else if (payment.status === "processing" || payment.status === "pending") {
@@ -62,7 +65,7 @@ function PaymentCallbackContent() {
       setView(stillProcessing ? "processing" : "failed")
       setMessage(
         stillProcessing
-          ? "Flutterwave is still processing your payment. Check again in a moment. Your order will update automatically."
+          ? "Your payment is still being processed. Check again in a moment. Your order will update automatically."
           : msg
       )
     }
@@ -94,7 +97,7 @@ function PaymentCallbackContent() {
           </span>
           <h1 className="mt-6 font-display text-4xl font-semibold text-brand-950">Thank you! You’re all set.</h1>
           <p className="mt-3 text-lg text-foreground/75">
-            {amount ? <>We received {formatNaira(amount)}. </> : null}
+            {amount ? <>We received {formatNaira(amount)}{fee ? <> (including the {formatNaira(fee)} payment fee)</> : null}. </> : null}
             Your order is confirmed and we’re getting it ready.
           </p>
           {orderRef ? (

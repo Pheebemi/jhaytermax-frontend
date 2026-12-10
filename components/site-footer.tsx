@@ -57,7 +57,7 @@ export function SiteFooter() {
       <div className="border-t border-white/10">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-5 py-6 text-xs text-cream/50 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <p>© {new Date().getFullYear()} Jhaytermax Limited. All rights reserved.</p>
-          <p>Payments secured by Flutterwave · Prices in Nigerian Naira (₦)</p>
+          <p>Payments secured by Paystack · Prices in Nigerian Naira (₦)</p>
         </div>
       </div>
     </footer>
