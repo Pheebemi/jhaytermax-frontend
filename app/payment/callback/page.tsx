@@ -1,165 +1,163 @@
 "use client"
 
-import { useEffect, useState, useRef, Suspense } from "react"
-import { useRouter, useSearchParams } from "next/navigation"
-import { CheckCircle2, XCircle, Loader2, RefreshCw } from "lucide-react"
-import { toast } from "sonner"
 import Link from "next/link"
+import { useSearchParams } from "next/navigation"
+import { Suspense, useEffect, useRef, useState } from "react"
+import { CheckCircle2, Clock, Loader2, RefreshCw, XCircle } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { verifyPayment } from "@/lib/auth"
+import { formatNaira } from "@/lib/currency"
+import { findSavedOrder, trackHref } from "@/lib/orders"
+
+type View = "loading" | "success" | "processing" | "failed"
 
 function PaymentCallbackContent() {
-  const router = useRouter()
   const searchParams = useSearchParams()
-  const [status, setStatus] = useState<"loading" | "success" | "failed">("loading" as const)
-  const [message, setMessage] = useState("Processing payment...")
-  const retryTimeoutRef = useRef<NodeJS.Timeout | null>(null)
-  const hasRetriedRef = useRef(false)
+  const [view, setView] = useState<View>("loading")
+  const [message, setMessage] = useState("")
+  const [orderRef, setOrderRef] = useState<string | null>(null)
+  const [amount, setAmount] = useState<number | null>(null)
+  const retryRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const retried = useRef(false)
 
-  const handleVerify = async (isRetry: boolean = false) => {
+  const saved = orderRef ? findSavedOrder({ orderId: orderRef }) : undefined
+  const trackLink = orderRef ? trackHref(orderRef, saved?.token) : "/track"
+
+  const verify = async (isRetry = false) => {
+    const txRef = searchParams.get("tx_ref")
+    if (!txRef) {
+      setView("failed")
+      setMessage("We couldn't find the payment reference. If you were charged, your order will update automatically.")
+      return
+    }
+    if (searchParams.get("status") === "cancelled") {
+      setView("failed")
+      setMessage("You cancelled the payment. Your order is saved, so you can pay whenever you're ready.")
+      return
+    }
+
+    setView("loading")
     try {
-      const txRef = searchParams.get("tx_ref")
-      const callbackStatus = searchParams.get("status")
-
-      if (!txRef) {
-        setStatus("failed")
-        setMessage("Transaction reference not found")
-        return
-      }
-
-      if (callbackStatus === "cancelled") {
-        setStatus("failed")
-        setMessage("Payment was cancelled")
-        return
-      }
-
-      setStatus("loading")
-      setMessage(isRetry ? "Verifying payment again..." : "Verifying payment...")
-
       const payment = await verifyPayment(txRef)
-
+      setOrderRef(payment.order_id)
+      setAmount(Number(payment.amount))
       if (payment.status === "successful") {
-        setStatus("success")
-        setMessage("Payment successful!")
-        toast.success("Payment verified successfully")
-        // Redirect to buyer dashboard after a short delay
-        setTimeout(() => {
-          router.push("/buyer")
-        }, 2000)
+        setView("success")
+      } else if (payment.status === "processing" || payment.status === "pending") {
+        setView("processing")
+        setMessage("Your bank is still confirming the payment. This usually takes a minute.")
       } else {
-        setStatus("failed")
-        setMessage(payment.failure_reason || "Payment verification failed")
-        toast.error("Payment verification failed", { description: payment.failure_reason })
+        setView("failed")
+        setMessage(payment.failure_reason || "The payment didn't go through. No money was taken.")
       }
-    } catch (err: any) {
-      const errorMsg = err?.message || "Failed to verify payment"
-      
-      // If it's a processing error and we haven't retried yet, retry automatically
-      const isProcessingError = errorMsg.toLowerCase().includes("not yet available") || 
-          errorMsg.toLowerCase().includes("being processed") ||
-          errorMsg.toLowerCase().includes("transaction not found")
-      
-      if (isProcessingError && !hasRetriedRef.current && !isRetry) {
-        // Auto-retry once after 3 seconds
-        hasRetriedRef.current = true
-        setMessage("Payment is being processed. Checking again in a moment...")
-        
-        retryTimeoutRef.current = setTimeout(() => {
-          handleVerify(true)
-        }, 3000)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to verify payment"
+      const stillProcessing = /not yet available|being processed|transaction not found/i.test(msg)
+      if (stillProcessing && !retried.current && !isRetry) {
+        retried.current = true
+        retryRef.current = setTimeout(() => verify(true), 3000)
         return
       }
-      
-      // If retry also failed or it's a different error, show failure
-      setStatus("failed")
-      if (isProcessingError) {
-        setMessage("Payment is still being processed by Flutterwave. Please wait a moment and try again, or check your orders page. The payment will be updated automatically via webhook.")
-      } else {
-        setMessage(errorMsg)
-      }
-      
-      toast.error("Payment verification error", { description: errorMsg })
+      setView(stillProcessing ? "processing" : "failed")
+      setMessage(
+        stillProcessing
+          ? "Flutterwave is still processing your payment. Check again in a moment. Your order will update automatically."
+          : msg
+      )
     }
   }
 
   useEffect(() => {
-    // Wait 2 seconds before first verification to give Flutterwave time to process
-    setMessage("Processing payment...")
-    const initialTimeout = setTimeout(() => {
-      handleVerify(false)
-    }, 2000)
-
-    // Cleanup
+    const t = setTimeout(() => verify(false), 1500)
     return () => {
-      clearTimeout(initialTimeout)
-      if (retryTimeoutRef.current) {
-        clearTimeout(retryTimeoutRef.current)
-      }
+      clearTimeout(t)
+      if (retryRef.current) clearTimeout(retryRef.current)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-b from-white to-amber-50">
-      <div className="w-full max-w-md rounded-2xl border border-slate-100 bg-white/90 p-8 shadow-lg ring-1 ring-black/5">
-        {status === "loading" && (
-          <div className="text-center">
-            <Loader2 className="mx-auto size-12 animate-spin text-lime-600" />
-            <p className="mt-4 text-sm font-medium text-foreground">{message || "Verifying payment..."}</p>
-          </div>
-        )}
+    <main className="mx-auto flex min-h-[60vh] max-w-lg flex-col items-center justify-center px-5 py-16 text-center">
+      {view === "loading" ? (
+        <>
+          <Loader2 className="size-10 animate-spin text-brand-600" />
+          <h1 className="mt-6 font-display text-3xl font-semibold text-brand-950">Confirming your payment…</h1>
+          <p className="mt-3 text-muted-foreground">This only takes a moment. Please don’t close this page.</p>
+        </>
+      ) : null}
 
-        {status === "success" && (
-          <div className="text-center">
-            <CheckCircle2 className="mx-auto size-12 text-green-600" />
-            <h2 className="mt-4 text-xl font-semibold text-foreground">Payment Successful!</h2>
-            <p className="mt-2 text-sm text-muted-foreground">{message}</p>
-            <p className="mt-4 text-xs text-muted-foreground">Redirecting to dashboard...</p>
-            <Button asChild className="mt-6">
-              <Link href="/buyer">Go to Dashboard</Link>
+      {view === "success" ? (
+        <>
+          <span className="flex size-16 items-center justify-center rounded-full bg-brand-50 text-brand-600">
+            <CheckCircle2 className="size-9" />
+          </span>
+          <h1 className="mt-6 font-display text-4xl font-semibold text-brand-950">Thank you! You’re all set.</h1>
+          <p className="mt-3 text-lg text-foreground/75">
+            {amount ? <>We received {formatNaira(amount)}. </> : null}
+            Your order is confirmed and we’re getting it ready.
+          </p>
+          {orderRef ? (
+            <p className="mt-6 rounded-2xl border border-border bg-white px-5 py-4 text-sm text-muted-foreground">
+              Your order number is <span className="font-mono text-base font-semibold text-foreground">{orderRef}</span>.
+              <br />
+              Keep it handy to track your delivery.
+            </p>
+          ) : null}
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <Button asChild size="lg" className="rounded-full px-7">
+              <Link href={trackLink}>Track my order</Link>
+            </Button>
+            <Button asChild size="lg" variant="outline" className="rounded-full px-7">
+              <Link href="/products">Keep shopping</Link>
             </Button>
           </div>
-        )}
+        </>
+      ) : null}
 
-        {status === "failed" && (
-          <div className="text-center">
-            <XCircle className="mx-auto size-12 text-red-600" />
-            <h2 className="mt-4 text-xl font-semibold text-foreground">Payment Verification</h2>
-            <p className="mt-2 text-sm text-muted-foreground">{message}</p>
-            <div className="mt-6 flex flex-col gap-3">
-              <Button
-                variant="outline"
-                className="gap-2"
-                onClick={() => handleVerify(true)}
-                disabled={(status as "loading" | "success" | "failed") === "loading"}
-              >
-                <RefreshCw className="size-4" />
-                {(status as "loading" | "success" | "failed") === "loading" ? "Verifying..." : "Retry Verification"}
+      {view === "processing" || view === "failed" ? (
+        <>
+          <span
+            className={`flex size-16 items-center justify-center rounded-full ${
+              view === "processing" ? "bg-harvest-100 text-harvest-700" : "bg-red-50 text-red-600"
+            }`}
+          >
+            {view === "processing" ? <Clock className="size-8" /> : <XCircle className="size-8" />}
+          </span>
+          <h1 className="mt-6 font-display text-3xl font-semibold text-brand-950">
+            {view === "processing" ? "Payment still processing" : "Payment not completed"}
+          </h1>
+          <p className="mt-3 text-muted-foreground">{message}</p>
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <Button className="gap-2 rounded-full" onClick={() => verify(true)}>
+              <RefreshCw className="size-4" />
+              Check again
+            </Button>
+            {saved && view === "failed" ? (
+              <Button asChild variant="outline" className="rounded-full">
+                <Link href={`/payment?order_id=${saved.id}&token=${encodeURIComponent(saved.token)}`}>Try paying again</Link>
               </Button>
-              <div className="flex gap-3">
-                <Button variant="outline" asChild className="flex-1">
-                  <Link href="/orders">View Orders</Link>
-                </Button>
-                <Button asChild className="flex-1">
-                  <Link href="/buyer">Go to Dashboard</Link>
-                </Button>
-              </div>
-            </div>
+            ) : null}
+            <Button asChild variant="outline" className="rounded-full">
+              <Link href={trackLink}>View my order</Link>
+            </Button>
           </div>
-        )}
-      </div>
-    </div>
+        </>
+      ) : null}
+    </main>
   )
 }
 
 export default function PaymentCallbackPage() {
   return (
-    <Suspense fallback={<div className="flex items-center justify-center min-h-screen">
-      <Loader2 className="size-8 animate-spin" />
-    </div>}>
+    <Suspense
+      fallback={
+        <div className="flex min-h-[60vh] items-center justify-center">
+          <Loader2 className="size-8 animate-spin text-brand-600" />
+        </div>
+      }
+    >
       <PaymentCallbackContent />
     </Suspense>
   )
 }
-

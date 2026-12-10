@@ -1,324 +1,296 @@
 "use client"
 
 import Link from "next/link"
-import { useRouter } from "next/navigation"
-import { useEffect, useMemo, useState } from "react"
-import { ArrowRight, Package } from "lucide-react"
-import { LineChart, Line, XAxis, YAxis, CartesianGrid } from "recharts"
+import { useEffect, useState } from "react"
+import { AlertTriangle, ArrowRight, Plus, RefreshCw } from "lucide-react"
+import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from "recharts"
 
+import { adminCard, AdminPageHeader } from "@/components/admin/admin-shell"
 import { Button } from "@/components/ui/button"
-import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart"
+import { ChartContainer } from "@/components/ui/chart"
+import { fetchAdminOrders, fetchAdminStats, type AdminStats, type Order } from "@/lib/auth"
 import { formatNaira } from "@/lib/currency"
-import {
-  fetchProducts,
-  fetchCategories,
-  fetchOrders,
-  getTokens,
-  ensureProfileWithRefresh,
-  type Product,
-  type Category,
-  type Order,
-} from "@/lib/auth"
+import { PAYMENT_LABEL, PAYMENT_STYLE, STATUS_LABEL, STATUS_STYLE } from "@/lib/orders"
+import { cn } from "@/lib/utils"
 
-export default function AdminDashboardPage() {
-  const router = useRouter()
-  const [products, setProducts] = useState<Product[]>([])
-  const [categories, setCategories] = useState<Category[]>([])
-  const [orders, setOrders] = useState<Order[]>([])
-  const [authChecked, setAuthChecked] = useState(false)
+// Brand leaf green; passes the dataviz palette checker (lightness, chroma, contrast on white).
+const BAR_COLOR = "#498D55" // brand leaf green
+
+const shortDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-NG", { day: "numeric", month: "short" })
+
+function Kpi({ label, value, hint, href, tone }: { label: string; value: string | number; hint?: string; href?: string; tone?: "warn" }) {
+  const body = (
+    <div className={cn(adminCard, "h-full p-5 transition", href && "hover:border-brand-200 hover:shadow-sm")}>
+      <p className="text-sm text-muted-foreground">{label}</p>
+      <p className={cn("mt-2 text-3xl font-bold tracking-tight tabular-nums", tone === "warn" ? "text-harvest-700" : "text-foreground")}>
+        {value}
+      </p>
+      {hint ? <p className="mt-1 text-xs text-muted-foreground">{hint}</p> : null}
+    </div>
+  )
+  return href ? <Link href={href}>{body}</Link> : body
+}
+
+function RevenueTooltip({ active, payload }: { active?: boolean; payload?: Array<{ payload: AdminStats["daily"][number] }> }) {
+  if (!active || !payload?.length) return null
+  const d = payload[0].payload
+  return (
+    <div className="rounded-lg border border-border bg-white px-3 py-2 text-xs shadow-md">
+      <p className="font-semibold text-foreground">{shortDate(d.date)}</p>
+      <p className="mt-1 text-foreground">{formatNaira(d.revenue)} paid</p>
+      <p className="text-muted-foreground">
+        {d.orders} order{d.orders === 1 ? "" : "s"} placed
+      </p>
+    </div>
+  )
+}
+
+export default function AdminOverviewPage() {
+  const [stats, setStats] = useState<AdminStats | null>(null)
+  const [recent, setRecent] = useState<Order[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const [showTable, setShowTable] = useState(false)
+
+  const fetchAll = () =>
+    Promise.all([fetchAdminStats(), fetchAdminOrders()])
+      .then(([s, o]) => {
+        setStats(s)
+        setRecent(o.slice(0, 6))
+        setError(null)
+      })
+      .catch((err) => setError(err?.message || "Couldn't load the dashboard"))
 
   useEffect(() => {
-    const init = async () => {
-      const tokens = getTokens()
-      if (!tokens) {
-        router.replace("/login")
-        return
-      }
-      try {
-        const me = await ensureProfileWithRefresh()
-        const isAdmin = me.role === "admin" || me.is_staff || me.is_superuser
-        if (!isAdmin) {
-          router.replace("/login")
-          return
-        }
-        setAuthChecked(true)
-        // Load data after auth check passes
-        try {
-          const [p, c, o] = await Promise.all([fetchProducts(), fetchCategories(), fetchOrders()])
-          setProducts(p)
-          setCategories(c)
-          setOrders(o)
-        } catch (err: any) {
-          console.error("Failed to load data:", err)
-          // Don't redirect on data fetch errors, just log them
-        }
-      } catch {
-        router.replace("/login")
-        return
-      }
-    }
-    init()
-  }, [router])
+    fetchAll()
+  }, [])
 
-  // Calculate real statistics
-  const productCount = products.length
-  const categoryCount = categories.length
-  const lowStock = products.filter((p) => p.quantity <= 5).length
-  const totalValue = products.reduce((sum, p) => sum + Number(p.price) * p.quantity, 0)
-  const totalOrders = orders.length
-  const totalRevenue = orders.reduce((sum, o) => sum + Number(o.total_amount), 0)
-  const pendingOrders = orders.filter((o) => o.status === "pending").length
-  const deliveredOrders = orders.filter((o) => o.status === "delivered").length
+  const load = () => {
+    setError(null)
+    fetchAll()
+  }
 
-  // Prepare chart data - orders over last 30 days
-  const ordersChartData = useMemo(() => {
-    const last30Days = Array.from({ length: 30 }, (_, i) => {
-      const date = new Date()
-      date.setDate(date.getDate() - (29 - i))
-      return date.toISOString().split("T")[0]
-    })
-
-    return last30Days.map((date) => {
-      const dayOrders = orders.filter((o) => o.created_at.startsWith(date))
-      const revenue = dayOrders.reduce((sum, o) => sum + Number(o.total_amount), 0)
-      return {
-        date: new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-        orders: dayOrders.length,
-        revenue: revenue,
-      }
-    })
-  }, [orders])
-
-  // Prepare revenue chart data
-  const revenueChartData = useMemo(() => {
-    const last30Days = Array.from({ length: 30 }, (_, i) => {
-      const date = new Date()
-      date.setDate(date.getDate() - (29 - i))
-      return date.toISOString().split("T")[0]
-    })
-
-    return last30Days.map((date) => {
-      const dayOrders = orders.filter((o) => o.created_at.startsWith(date))
-      const revenue = dayOrders.reduce((sum, o) => sum + Number(o.total_amount), 0)
-      return {
-        date: new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-        revenue: revenue,
-      }
-    })
-  }, [orders])
-
-  const topProducts = useMemo(() => products.slice(0, 4), [products])
-  const recentOrders = useMemo(() => orders.slice(0, 5), [orders])
-
-  if (!authChecked) {
+  if (error) {
     return (
-      <div className="space-y-8">
-        <div className="rounded-3xl border border-slate-100 bg-white/90 p-5 shadow-sm ring-1 ring-black/5">
-          Loading admin dashboard...
-        </div>
+      <div className={cn(adminCard, "p-8 text-center")}>
+        <p className="font-semibold">{error}</p>
+        <Button variant="outline" className="mt-4" onClick={load}>
+          Try again
+        </Button>
       </div>
     )
   }
 
-  const kpis = [
-    { label: "Products", value: productCount, change: `${lowStock} low stock` },
-    { label: "Categories", value: categoryCount, change: "Active categories" },
-    { label: "Total Orders", value: totalOrders, change: `${pendingOrders} pending` },
-    { label: "Total Revenue", value: formatNaira(totalRevenue), change: `${deliveredOrders} delivered` },
-  ]
-
-  const chartConfig = {
-    orders: {
-      label: "Orders",
-      color: "hsl(var(--chart-1))",
-    },
-    revenue: {
-      label: "Revenue",
-      color: "hsl(var(--chart-2))",
-    },
+  if (!stats) {
+    return (
+      <div className="space-y-6">
+        <div className="h-9 w-56 animate-pulse rounded bg-muted" />
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="h-32 animate-pulse rounded-2xl bg-muted" />
+          ))}
+        </div>
+        <div className="h-80 animate-pulse rounded-2xl bg-muted" />
+      </div>
+    )
   }
 
+  const statusOrder: Array<keyof AdminStats["by_status"]> = ["pending", "confirmed", "processing", "shipped", "delivered", "cancelled"]
+  const maxStatus = Math.max(1, ...statusOrder.map((s) => stats.by_status[s]))
+
   return (
-    <div className="space-y-8">
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-slate-100 bg-white/90 p-5 shadow-sm ring-1 ring-black/5">
-        <div>
-          <p className="text-sm font-semibold text-slate-700">Admin dashboard</p>
-          <h1 className="text-3xl font-semibold text-foreground">Operations overview</h1>
-          <p className="text-sm text-muted-foreground">
-            Monitor catalog health, fulfillment performance, and financials at a glance.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <Button variant="outline" asChild>
-            <Link href="/admin/products">Manage products</Link>
-          </Button>
-          <Button className="gap-2" asChild>
-            <Link href="/admin/orders">
-              Manage orders
-              <ArrowRight className="size-4" />
-            </Link>
-          </Button>
-        </div>
-      </header>
+    <div className="space-y-6">
+      <AdminPageHeader
+        title="Overview"
+        description="How the store is doing, and what needs your attention."
+        actions={
+          <>
+            <Button variant="outline" size="sm" className="gap-1.5" onClick={load}>
+              <RefreshCw className="size-3.5" /> Refresh
+            </Button>
+            <Button asChild size="sm" className="gap-1.5">
+              <Link href="/admin/products?new=1">
+                <Plus className="size-3.5" /> Add product
+              </Link>
+            </Button>
+          </>
+        }
+      />
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {kpis.map((kpi) => (
-          <div
-            key={kpi.label}
-            className="rounded-2xl border border-slate-100 bg-white/90 p-4 shadow-sm ring-1 ring-black/5"
-          >
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{kpi.label}</p>
-            <p className="mt-2 text-2xl font-semibold text-foreground">{kpi.value}</p>
-            <p className="text-xs text-muted-foreground">{kpi.change}</p>
-          </div>
-        ))}
+        <Kpi label="Paid revenue (30 days)" value={formatNaira(stats.revenue_30d)} hint={`${formatNaira(stats.revenue_total)} all time`} />
+        <Kpi
+          label="Ready to pack & send"
+          value={stats.to_fulfil}
+          hint={`${stats.out_for_delivery} out for delivery`}
+          href="/admin/orders?status=confirmed"
+        />
+        <Kpi
+          label="Awaiting payment"
+          value={stats.awaiting_payment}
+          hint="Placed but not paid yet"
+          href="/admin/orders?status=pending"
+          tone={stats.awaiting_payment ? "warn" : undefined}
+        />
+        <Kpi
+          label="Orders today"
+          value={stats.orders_today}
+          hint={`${stats.orders_total} total · ${stats.guest_orders} by guests`}
+          href="/admin/orders"
+        />
       </section>
 
-      <section className="grid gap-6 lg:grid-cols-2">
-        <div className="rounded-3xl border border-slate-100 bg-white/90 p-5 shadow-sm ring-1 ring-black/5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+      <section className="grid gap-6 xl:grid-cols-[1.6fr_1fr]">
+        <div className={cn(adminCard, "p-5")}>
+          <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <p className="text-sm font-semibold text-slate-700">Orders</p>
-              <h2 className="text-lg font-semibold text-foreground">Orders over time (30 days)</h2>
+              <h2 className="font-semibold text-foreground">Paid revenue, last 30 days</h2>
+              <p className="text-sm text-muted-foreground">Cancelled orders excluded</p>
             </div>
+            <button onClick={() => setShowTable((v) => !v)} className="text-xs font-medium text-brand-700 hover:underline">
+              {showTable ? "Show chart" : "Show as table"}
+            </button>
           </div>
-          <div className="mt-4">
-            <ChartContainer config={chartConfig}>
-              <LineChart data={ordersChartData}>
-                <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+          {showTable ? (
+            <div className="mt-4 max-h-72 overflow-auto">
+              <table className="w-full text-sm">
+                <thead className="sticky top-0 bg-white text-left text-xs text-muted-foreground">
+                  <tr>
+                    <th className="py-2 font-medium">Day</th>
+                    <th className="py-2 text-right font-medium">Orders</th>
+                    <th className="py-2 text-right font-medium">Paid revenue</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border tabular-nums">
+                  {[...stats.daily].reverse().map((d) => (
+                    <tr key={d.date}>
+                      <td className="py-1.5">{shortDate(d.date)}</td>
+                      <td className="py-1.5 text-right">{d.orders}</td>
+                      <td className="py-1.5 text-right">{formatNaira(d.revenue)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : stats.daily.every((d) => d.revenue === 0) ? (
+            <div className="mt-4 flex h-72 flex-col items-center justify-center rounded-xl bg-muted/40 text-center">
+              <p className="font-medium">No paid orders in the last 30 days</p>
+              <p className="mt-1 text-sm text-muted-foreground">Revenue appears here as soon as payments come in.</p>
+            </div>
+          ) : (
+            <ChartContainer config={{ revenue: { label: "Paid revenue", color: BAR_COLOR } }} className="mt-4 h-72 w-full">
+              <BarChart data={stats.daily} margin={{ top: 8, right: 4, left: 4, bottom: 0 }} barCategoryGap={2}>
+                <CartesianGrid vertical={false} stroke="var(--border)" />
                 <XAxis
                   dataKey="date"
+                  tickFormatter={shortDate}
                   tickLine={false}
                   axisLine={false}
-                  tickMargin={8}
-                  tickFormatter={(value) => value}
-                />
-                <YAxis tickLine={false} axisLine={false} tickMargin={8} />
-                <ChartTooltip content={<ChartTooltipContent />} />
-                <Line
-                  type="monotone"
-                  dataKey="orders"
-                  stroke="var(--color-orders)"
-                  strokeWidth={3}
-                  dot={{ fill: "var(--color-orders)", r: 4, strokeWidth: 2, stroke: "#fff" }}
-                  activeDot={{ r: 6, strokeWidth: 2, stroke: "#fff" }}
-                />
-              </LineChart>
-            </ChartContainer>
-          </div>
-        </div>
-
-        <div className="rounded-3xl border border-slate-100 bg-white/90 p-5 shadow-sm ring-1 ring-black/5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-semibold text-slate-700">Revenue</p>
-              <h2 className="text-lg font-semibold text-foreground">Revenue over time (30 days)</h2>
-            </div>
-          </div>
-          <div className="mt-4">
-            <ChartContainer config={chartConfig}>
-              <LineChart data={revenueChartData}>
-                <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                <XAxis
-                  dataKey="date"
-                  tickLine={false}
-                  axisLine={false}
-                  tickMargin={8}
-                  tickFormatter={(value) => value}
+                  minTickGap={24}
+                  tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
                 />
                 <YAxis
                   tickLine={false}
                   axisLine={false}
-                  tickMargin={8}
-                  tickFormatter={(value) => `₦${(value / 1000).toFixed(0)}k`}
+                  width={52}
+                  tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
+                  tickFormatter={(v: number) => (v >= 1000 ? `₦${Math.round(v / 1000)}k` : `₦${v}`)}
                 />
-                <ChartTooltip
-                  content={<ChartTooltipContent formatter={(value) => formatNaira(Number(value))} />}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="revenue"
-                  stroke="var(--color-revenue)"
-                  strokeWidth={3}
-                  dot={{ fill: "var(--color-revenue)", r: 4, strokeWidth: 2, stroke: "#fff" }}
-                  activeDot={{ r: 6, strokeWidth: 2, stroke: "#fff" }}
-                />
-              </LineChart>
+                <Tooltip cursor={{ fill: "var(--muted)" }} content={<RevenueTooltip />} />
+                <Bar dataKey="revenue" fill={BAR_COLOR} radius={[4, 4, 0, 0]} maxBarSize={22} />
+              </BarChart>
             </ChartContainer>
-          </div>
+          )}
+        </div>
+
+        <div className={cn(adminCard, "p-5")}>
+          <h2 className="font-semibold text-foreground">Orders by status</h2>
+          <ul className="mt-4 space-y-3">
+            {statusOrder.map((s) => (
+              <li key={s}>
+                <Link href={`/admin/orders?status=${s}`} className="group block">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-foreground group-hover:text-brand-700">{STATUS_LABEL[s]}</span>
+                    <span className="font-semibold tabular-nums">{stats.by_status[s]}</span>
+                  </div>
+                  <div className="mt-1.5 h-2 rounded-full bg-muted">
+                    <div
+                      className="h-2 rounded-full bg-brand-500"
+                      style={{ width: `${(stats.by_status[s] / maxStatus) * 100}%` }}
+                    />
+                  </div>
+                </Link>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 
-      <section className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
-        <div className="rounded-3xl border border-slate-100 bg-white/90 p-5 shadow-sm ring-1 ring-black/5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-semibold text-slate-700">Recent orders</p>
-              <h2 className="text-lg font-semibold text-foreground">Latest activity</h2>
-            </div>
-            <Button variant="ghost" size="sm" asChild>
-              <Link href="/admin/orders">View all</Link>
-            </Button>
+      <section className="grid gap-6 xl:grid-cols-[1.6fr_1fr]">
+        <div className={adminCard}>
+          <div className="flex items-center justify-between p-5 pb-3">
+            <h2 className="font-semibold text-foreground">Latest orders</h2>
+            <Link href="/admin/orders" className="inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:text-brand-900">
+              All orders <ArrowRight className="size-3.5" />
+            </Link>
           </div>
-          <div className="mt-4 space-y-3">
-            {recentOrders.length > 0 ? (
-              recentOrders.map((order) => (
-                <div
-                  key={order.id}
-                  className="flex items-center justify-between rounded-2xl border border-lime-100 bg-lime-50/60 px-4 py-3"
-                >
-                  <div>
-                    <p className="text-sm font-semibold text-foreground">{order.order_id}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {order.buyer_username} • {new Date(order.created_at).toLocaleDateString()}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-sm font-semibold text-foreground">{formatNaira(Number(order.total_amount))}</p>
-                    <p className="text-xs text-muted-foreground capitalize">{order.status}</p>
-                  </div>
-                </div>
-              ))
-            ) : (
-              <div className="rounded-2xl border border-slate-100 bg-white px-4 py-3 text-sm text-muted-foreground">
-                No orders yet.
-              </div>
-            )}
-          </div>
+          {recent.length ? (
+            <ul className="divide-y divide-border">
+              {recent.map((o) => (
+                <li key={o.id}>
+                  <Link href={`/admin/orders?open=${o.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 hover:bg-muted/50">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{o.customer_name || o.buyer_username || "Customer"}</span>
+                      <span className="text-xs text-muted-foreground">
+                        <span className="font-mono">{o.order_id}</span> · {new Date(o.created_at).toLocaleDateString("en-NG", { dateStyle: "medium" })}
+                        {o.is_guest ? " · Guest" : ""}
+                      </span>
+                    </span>
+                    <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium ring-1", PAYMENT_STYLE[o.payment_status])}>
+                      {PAYMENT_LABEL[o.payment_status]}
+                    </span>
+                    <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium ring-1", STATUS_STYLE[o.status])}>
+                      {STATUS_LABEL[o.status] ?? o.status}
+                    </span>
+                    <span className="w-24 text-right font-semibold tabular-nums">{formatNaira(Number(o.total_amount))}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="px-5 pb-6 text-sm text-muted-foreground">No orders yet. They’ll appear here as soon as customers check out.</p>
+          )}
         </div>
 
-        <div className="rounded-3xl border border-slate-100 bg-white/90 p-5 shadow-sm ring-1 ring-black/5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-semibold text-slate-700">Top products</p>
-              <h2 className="text-lg font-semibold text-foreground">Recent additions</h2>
-            </div>
-            <Button variant="ghost" size="sm" asChild>
-              <Link href="/admin/products">Manage</Link>
-            </Button>
+        <div className={cn(adminCard, "p-5")}>
+          <div className="flex items-center justify-between">
+            <h2 className="font-semibold text-foreground">Running low</h2>
+            <span className="text-xs text-muted-foreground">≤ {stats.low_stock_threshold} left</span>
           </div>
-          <div className="mt-4 space-y-3">
-            {topProducts.map((product) => (
-              <div
-                key={product.id}
-                className="flex items-center justify-between rounded-2xl border border-lime-100 bg-lime-50/60 px-4 py-3"
-              >
-                <div>
-                  <p className="text-sm font-semibold text-foreground">{product.name}</p>
-                  <p className="text-xs text-muted-foreground">{product.category?.name ?? "Uncategorized"}</p>
-                </div>
-                <div className="text-right">
-                  <p className="text-sm font-semibold text-foreground">{formatNaira(Number(product.price))}</p>
-                  <p className="text-xs text-muted-foreground">Stock: {product.quantity}</p>
-                </div>
-              </div>
-            ))}
-            {topProducts.length === 0 ? (
-              <div className="rounded-2xl border border-slate-100 bg-white px-4 py-3 text-sm text-muted-foreground">
-                No products yet. Add items in admin to see them here.
-              </div>
-            ) : null}
-          </div>
+          {stats.low_stock.length ? (
+            <ul className="mt-3 divide-y divide-border">
+              {stats.low_stock.map((p) => (
+                <li key={p.id}>
+                  <Link href={`/admin/products?edit=${p.id}`} className="flex items-center justify-between gap-3 py-2.5 hover:text-brand-700">
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium capitalize">{p.name}</span>
+                      <span className="text-xs capitalize text-muted-foreground">{p.category ?? "No category"}</span>
+                    </span>
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold",
+                        p.quantity === 0 ? "bg-red-50 text-red-700" : "bg-harvest-100 text-harvest-700"
+                      )}
+                    >
+                      <AlertTriangle className="size-3" />
+                      {p.quantity === 0 ? "Sold out" : `${p.quantity} left`}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-3 text-sm text-muted-foreground">Everything is well stocked.</p>
+          )}
         </div>
       </section>
     </div>

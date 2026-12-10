@@ -1,289 +1,442 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
-import { useRouter } from "next/navigation"
-import { Loader2, Plus, Save, Trash2 } from "lucide-react"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { Suspense, useEffect, useMemo, useState } from "react"
+import { ImagePlus, Loader2, Plus, Search, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
 
+import { adminCard, adminField, AdminPageHeader, useEscape } from "@/components/admin/admin-shell"
+import { ProductImage } from "@/components/product-card"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import {
+  createCategory,
   createProduct,
   deleteProduct,
   fetchCategories,
   fetchProducts,
-  getTokens,
-  ensureProfileWithRefresh,
   updateProduct,
   type Category,
   type Product,
 } from "@/lib/auth"
 import { formatNaira } from "@/lib/currency"
+import { formatBytes, prepareProductImage } from "@/lib/image-prep"
+import { cn } from "@/lib/utils"
 
-export default function AdminProductsPage() {
-  const router = useRouter()
-  const [products, setProducts] = useState<Product[]>([])
-  const [categories, setCategories] = useState<Category[]>([])
-  const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
-  const [selectedId, setSelectedId] = useState<number | null>(null)
-  const [form, setForm] = useState({
-    name: "",
-    description: "",
-    price: "",
-    quantity: "",
-    categoryId: "",
-    imageFile: null as File | null,
-  })
+const LOW = 10
 
-  useEffect(() => {
-    const init = async () => {
-      const tokens = getTokens()
-      if (!tokens) {
-        router.replace("/login")
-        return
-      }
-      try {
-        const me = await ensureProfileWithRefresh()
-        const isAdmin = me.role === "admin" || me.is_staff || me.is_superuser
-        if (!isAdmin) {
-          router.replace("/login")
-          return
+type FormState = {
+  name: string
+  description: string
+  price: string
+  quantity: string
+  categoryId: string
+  imageFile: File | null
+}
+
+const emptyForm: FormState = { name: "", description: "", price: "", quantity: "", categoryId: "", imageFile: null }
+
+function ProductForm({
+  product,
+  categories,
+  onClose,
+  onSaved,
+  onDeleted,
+  onCategoryCreated,
+}: {
+  product: Product | null
+  categories: Category[]
+  onClose: () => void
+  onSaved: (p: Product, isNew: boolean) => void
+  onDeleted: (id: number) => void
+  onCategoryCreated: (c: Category) => void
+}) {
+  const [form, setForm] = useState<FormState>(
+    product
+      ? {
+          name: product.name,
+          description: product.description || "",
+          price: String(Number(product.price)),
+          quantity: String(product.quantity),
+          categoryId: product.category ? String(product.category.id) : "",
+          imageFile: null,
         }
-        setLoading(false)
-        // Load data after auth check passes
-        try {
-          const [p, c] = await Promise.all([fetchProducts(), fetchCategories()])
-          setProducts(p)
-          setCategories(c)
-        } catch (err: any) {
-          console.error("Failed to load data:", err)
-          toast.error("Failed to load products or categories", { description: err?.message })
-          // Don't redirect on data fetch errors
-        }
-      } catch {
-        router.replace("/login")
-        return
-      }
-    }
-    init()
-  }, [router])
-
-  const editingProduct = useMemo(
-    () => products.find((p) => p.id === selectedId) || null,
-    [products, selectedId],
+      : emptyForm
   )
+  const [preview, setPreview] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [preparing, setPreparing] = useState(false)
+  const [photoInfo, setPhotoInfo] = useState<string | null>(null)
+  const [newCategory, setNewCategory] = useState<string | null>(null)
+  useEscape(onClose)
 
   useEffect(() => {
-    if (editingProduct) {
-      setForm({
-        name: editingProduct.name,
-        description: editingProduct.description || "",
-        price: String(editingProduct.price),
-        quantity: String(editingProduct.quantity),
-        categoryId: editingProduct.category?.id ? String(editingProduct.category.id) : "",
-        imageFile: null,
-      })
-    } else {
-      setForm({
-        name: "",
-        description: "",
-        price: "",
-        quantity: "",
-        categoryId: "",
-        imageFile: null,
-      })
-    }
-  }, [editingProduct])
+    if (!form.imageFile) return
+    const url = URL.createObjectURL(form.imageFile)
+    setPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [form.imageFile])
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!form.name || !form.price || !form.quantity) {
-      toast.error("Please fill name, price, and quantity.")
-      return
+  const set = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }))
+
+  const pickFile = async (file: File | undefined | null) => {
+    if (!file) return
+    setPreparing(true)
+    try {
+      const prepared = await prepareProductImage(file)
+      set({ imageFile: prepared.file })
+      setPhotoInfo(
+        prepared.shrunk
+          ? `Optimised from ${formatBytes(file.size)} to ${formatBytes(prepared.file.size)}`
+          : prepared.width
+            ? `${prepared.width}×${prepared.height} · ${formatBytes(prepared.file.size)}`
+            : formatBytes(prepared.file.size)
+      )
+    } catch (err) {
+      toast.error("Can't use that photo", { description: err instanceof Error ? err.message : undefined })
+    } finally {
+      setPreparing(false)
     }
+  }
+
+  const addCategory = async () => {
+    const name = (newCategory || "").trim()
+    if (!name) return
+    try {
+      const c = await createCategory({ name })
+      onCategoryCreated(c)
+      set({ categoryId: String(c.id) })
+      setNewCategory(null)
+      toast.success(`Category “${c.name}” added`)
+    } catch (err) {
+      toast.error("Couldn't add category", { description: err instanceof Error ? err.message : undefined })
+    }
+  }
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const price = Number(form.price)
+    const quantity = Number(form.quantity)
+    if (!form.name.trim()) return toast.error("Give the product a name")
+    if (!(price > 0)) return toast.error("Enter a price above ₦0")
+    if (!Number.isInteger(quantity) || quantity < 0) return toast.error("Stock must be a whole number (0 or more)")
+
     setSaving(true)
     try {
       const payload = {
-        name: form.name,
-        description: form.description,
-        price: Number(form.price),
-        quantity: Number(form.quantity),
+        name: form.name.trim(),
+        description: form.description.trim(),
+        price,
+        quantity,
         categoryId: form.categoryId ? Number(form.categoryId) : null,
         imageFile: form.imageFile,
       }
-      let saved: Product
-      if (selectedId) {
-        saved = await updateProduct(selectedId, payload)
-        setProducts((prev) => prev.map((p) => (p.id === saved.id ? saved : p)))
-        toast.success("Product updated")
-      } else {
-        saved = await createProduct(payload)
-        setProducts((prev) => [saved, ...prev])
-        toast.success("Product created")
-      }
-      setSelectedId(saved.id)
-    } catch (err: any) {
-      toast.error("Save failed", { description: err?.message || "Check inputs" })
+      const saved = product ? await updateProduct(product.id, payload) : await createProduct(payload)
+      onSaved(saved, !product)
+      toast.success(product ? "Product updated" : "Product added to the store")
+    } catch (err) {
+      toast.error("Couldn't save the product", { description: err instanceof Error ? err.message : undefined })
     } finally {
       setSaving(false)
     }
   }
 
-  const handleDelete = async (id: number) => {
-    if (!confirm("Delete this product?")) return
+  const remove = async () => {
+    if (!product || !window.confirm(`Delete “${product.name}”? This can't be undone.`)) return
     try {
-      await deleteProduct(id)
-      setProducts((prev) => prev.filter((p) => p.id !== id))
-      if (selectedId === id) setSelectedId(null)
+      await deleteProduct(product.id)
+      onDeleted(product.id)
       toast.success("Product deleted")
-    } catch (err: any) {
-      toast.error("Delete failed", { description: err?.message || "Unable to delete" })
+    } catch (err) {
+      toast.error("Couldn't delete", { description: err instanceof Error ? err.message : undefined })
     }
   }
 
-  if (loading) {
-    return (
-      <div className="space-y-4">
-        <div className="rounded-2xl border border-slate-100 bg-white/90 p-5 shadow-sm ring-1 ring-black/5">
-          Loading products...
-        </div>
-      </div>
-    )
-  }
+  const imageSrc = preview || product?.image || null
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-sm font-semibold text-slate-700">Catalog</p>
-          <h1 className="text-2xl font-semibold text-foreground">Manage products</h1>
-        </div>
-        <Button
-          variant="outline"
-          className="gap-2"
-          onClick={() => setSelectedId(null)}
-        >
-          <Plus className="size-4" />
-          New product
-        </Button>
-      </div>
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={onClose} role="dialog" aria-modal="true">
+      <form onSubmit={submit} className="flex h-full w-full max-w-lg flex-col bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <header className="flex items-center justify-between border-b border-border p-5">
+          <h2 className="font-display text-2xl font-semibold">{product ? "Edit product" : "Add a product"}</h2>
+          <button type="button" onClick={onClose} className="rounded-lg p-2 hover:bg-muted" aria-label="Close">
+            <X className="size-5" />
+          </button>
+        </header>
 
-      <form
-        onSubmit={handleSubmit}
-        className="grid gap-4 rounded-3xl border border-slate-100 bg-white/90 p-5 shadow-sm ring-1 ring-black/5 md:grid-cols-2"
-      >
-        <div className="space-y-3">
-          <div>
-            <Label className="text-sm">Name</Label>
-            <Input
-              value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-              required
+        <div className="flex-1 space-y-5 overflow-y-auto p-5">
+          <label
+            className="group relative flex aspect-[4/3] cursor-pointer flex-col items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-border bg-muted/40 text-center transition hover:border-brand-500"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault()
+              pickFile(e.dataTransfer.files?.[0])
+            }}
+          >
+            {preparing ? (
+              <span className="flex flex-col items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="size-6 animate-spin text-brand-600" />
+                Preparing photo…
+              </span>
+            ) : imageSrc ? (
+              <>
+                <ProductImage src={imageSrc} alt="" sizes="480px" unoptimized={Boolean(preview)} />
+                <span className="absolute inset-x-0 bottom-0 bg-black/55 py-2 text-xs font-medium text-white opacity-0 transition group-hover:opacity-100">
+                  Click or drop to replace photo
+                </span>
+              </>
+            ) : (
+              <>
+                <ImagePlus className="size-8 text-muted-foreground" />
+                <span className="mt-2 text-sm font-medium">Add a photo</span>
+                <span className="px-6 text-xs text-muted-foreground">
+                  Click or drag an image here. JPG, PNG, WebP or GIF, any size up to 15 MB.
+                </span>
+              </>
+            )}
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,.heic,.heif"
+              className="sr-only"
+              disabled={preparing}
+              onChange={(e) => {
+                pickFile(e.target.files?.[0])
+                e.target.value = "" // allow picking the same file again
+              }}
             />
-          </div>
+          </label>
+          <p className="-mt-3 text-xs text-muted-foreground">
+            {photoInfo ? `${photoInfo}. ` : ""}
+            Shown as above on product cards. Photos are straightened and resized automatically; a square or landscape shot
+            with the product centred looks best.
+          </p>
+
+          <label className="block text-sm font-medium">
+            Name
+            <input value={form.name} onChange={(e) => set({ name: e.target.value })} className={cn(adminField, "mt-1.5")} placeholder="e.g. Ofada rice (50kg bag)" required />
+          </label>
+
           <div>
-            <Label className="text-sm">Description</Label>
+            <span className="text-sm font-medium">Category</span>
+            {newCategory === null ? (
+              <div className="mt-1.5 flex gap-2">
+                <select value={form.categoryId} onChange={(e) => set({ categoryId: e.target.value })} className={cn(adminField, "capitalize")}>
+                  <option value="">No category</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <Button type="button" variant="outline" className="h-10 shrink-0" onClick={() => setNewCategory("")}>
+                  <Plus className="size-4" /> New
+                </Button>
+              </div>
+            ) : (
+              <div className="mt-1.5 flex gap-2">
+                <input
+                  autoFocus
+                  value={newCategory}
+                  onChange={(e) => setNewCategory(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault()
+                      addCategory()
+                    }
+                  }}
+                  placeholder="New category name"
+                  className={adminField}
+                />
+                <Button type="button" className="h-10" onClick={addCategory}>Add</Button>
+                <Button type="button" variant="ghost" className="h-10" onClick={() => setNewCategory(null)}>Cancel</Button>
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <label className="block text-sm font-medium">
+              Price (₦)
+              <input type="number" min="0" step="any" inputMode="decimal" value={form.price} onChange={(e) => set({ price: e.target.value })} className={cn(adminField, "mt-1.5")} placeholder="0" required />
+            </label>
+            <label className="block text-sm font-medium">
+              In stock
+              <input type="number" min="0" step="1" inputMode="numeric" value={form.quantity} onChange={(e) => set({ quantity: e.target.value })} className={cn(adminField, "mt-1.5")} placeholder="0" required />
+            </label>
+          </div>
+
+          <label className="block text-sm font-medium">
+            Description
             <textarea
               value={form.description}
-              onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-              className="h-24 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm"
+              onChange={(e) => set({ description: e.target.value })}
+              rows={4}
+              className={cn(adminField, "mt-1.5 h-auto py-2")}
+              placeholder="Size, origin, quality. What a shopper should know."
             />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label className="text-sm">Price (₦)</Label>
-              <Input
-                type="number"
-                step="0.01"
-                value={form.price}
-                onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
-                required
-              />
-            </div>
-            <div>
-              <Label className="text-sm">Quantity</Label>
-              <Input
-                type="number"
-                value={form.quantity}
-                onChange={(e) => setForm((f) => ({ ...f, quantity: e.target.value }))}
-                required
-              />
-            </div>
-          </div>
-          <div>
-            <Label className="text-sm">Category</Label>
-            <select
-              value={form.categoryId}
-              onChange={(e) => setForm((f) => ({ ...f, categoryId: e.target.value }))}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm"
-            >
-              <option value="">Uncategorized</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <Label className="text-sm">Image</Label>
-            <Input
-              type="file"
-              accept="image/*"
-              onChange={(e) => setForm((f) => ({ ...f, imageFile: e.target.files?.[0] || null }))}
-            />
-            <p className="mt-1 text-xs text-muted-foreground">Leave empty to keep existing image.</p>
-          </div>
-          <div className="flex gap-3">
-            <Button type="submit" className="gap-2" disabled={saving}>
-              {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-              {selectedId ? "Update" : "Create"}
-            </Button>
-            {selectedId ? (
-              <Button
-                type="button"
-                variant="destructive"
-                className="gap-2"
-                onClick={() => handleDelete(selectedId)}
-              >
-                <Trash2 className="size-4" />
-                Delete
-              </Button>
-            ) : null}
-          </div>
+          </label>
         </div>
 
-        <div className="space-y-3">
-          <h3 className="text-sm font-semibold text-foreground">Products</h3>
-          <div className="max-h-[520px] space-y-2 overflow-auto rounded-2xl border border-slate-100 bg-white p-3 shadow-inner">
-            {products.map((p) => (
-              <button
-                key={p.id}
-                onClick={() => setSelectedId(p.id)}
-                className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left transition hover:bg-lime-50 ${
-                  selectedId === p.id ? "border border-lime-200 bg-lime-50" : ""
-                }`}
-              >
-                <div>
-                  <p className="text-sm font-semibold text-foreground">{p.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {p.category?.name ?? "Uncategorized"} • Stock {p.quantity}
-                  </p>
-                </div>
-                <p className="text-sm font-semibold text-foreground">{formatNaira(Number(p.price))}</p>
-              </button>
-            ))}
-            {products.length === 0 ? (
-              <div className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-sm text-muted-foreground">
-                No products yet.
-              </div>
-            ) : null}
+        <footer className="flex items-center justify-between gap-3 border-t border-border p-5">
+          {product ? (
+            <Button type="button" variant="ghost" className="gap-1.5 text-red-700 hover:bg-red-50 hover:text-red-800" onClick={remove}>
+              <Trash2 className="size-4" /> Delete
+            </Button>
+          ) : (
+            <span />
+          )}
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+            <Button type="submit" disabled={saving || preparing} className="min-w-28">
+              {saving ? <Loader2 className="size-4 animate-spin" /> : null}
+              {product ? "Save changes" : "Add product"}
+            </Button>
           </div>
-        </div>
+        </footer>
       </form>
     </div>
   )
 }
 
+function ProductsView() {
+  const params = useSearchParams()
+  const router = useRouter()
+  const pathname = usePathname()
+  const [products, setProducts] = useState<Product[] | null>(null)
+  const [categories, setCategories] = useState<Category[]>([])
+  const [q, setQ] = useState("")
+  const [category, setCategory] = useState("all")
+  const [stockFilter, setStockFilter] = useState("all")
+
+  const editId = Number(params.get("edit")) || null
+  const creating = params.get("new") === "1"
+
+  useEffect(() => {
+    Promise.all([fetchProducts(), fetchCategories()])
+      .then(([p, c]) => {
+        setProducts(p)
+        setCategories(c)
+      })
+      .catch((err) => toast.error("Couldn't load products", { description: err?.message }))
+  }, [])
+
+  const openForm = (next: { edit?: number; new?: boolean } | null) => {
+    const sp = new URLSearchParams()
+    if (next?.edit) sp.set("edit", String(next.edit))
+    if (next?.new) sp.set("new", "1")
+    router.replace(sp.size ? `${pathname}?${sp}` : pathname, { scroll: false })
+  }
+
+  const visible = useMemo(() => {
+    const needle = q.trim().toLowerCase()
+    return (products ?? []).filter((p) => {
+      if (category !== "all" && String(p.category?.id ?? "none") !== category) return false
+      if (stockFilter === "low" && !(p.quantity > 0 && p.quantity <= LOW)) return false
+      if (stockFilter === "out" && p.quantity > 0) return false
+      return !needle || p.name.toLowerCase().includes(needle) || p.description?.toLowerCase().includes(needle)
+    })
+  }, [products, q, category, stockFilter])
+
+  const editing = editId ? (products ?? []).find((p) => p.id === editId) ?? null : null
+
+  return (
+    <div>
+      <AdminPageHeader
+        title="Products"
+        description="Add what you sell, set prices and keep stock up to date."
+        actions={
+          <Button className="gap-1.5" onClick={() => openForm({ new: true })}>
+            <Plus className="size-4" /> Add product
+          </Button>
+        }
+      />
+
+      <div className={cn(adminCard, "flex flex-col gap-3 p-4 md:flex-row md:items-center")}>
+        <label className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products" className={cn(adminField, "pl-9")} />
+        </label>
+        <select value={category} onChange={(e) => setCategory(e.target.value)} className={cn(adminField, "capitalize md:w-48")} aria-label="Category">
+          <option value="all">All categories</option>
+          {categories.map((c) => (
+            <option key={c.id} value={String(c.id)}>
+              {c.name}
+            </option>
+          ))}
+          <option value="none">No category</option>
+        </select>
+        <select value={stockFilter} onChange={(e) => setStockFilter(e.target.value)} className={cn(adminField, "md:w-40")} aria-label="Stock">
+          <option value="all">Any stock</option>
+          <option value="low">Running low</option>
+          <option value="out">Sold out</option>
+        </select>
+      </div>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {products === null
+          ? Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-64 animate-pulse rounded-2xl bg-muted" />)
+          : visible.map((p) => (
+              <button
+                key={p.id}
+                onClick={() => openForm({ edit: p.id })}
+                className={cn(adminCard, "group overflow-hidden text-left transition hover:border-brand-200 hover:shadow-sm")}
+              >
+                <div className="relative aspect-[4/3] bg-brand-50">
+                  <ProductImage src={p.image} alt={p.name} sizes="(max-width: 640px) 100vw, 25vw" />
+                  {p.quantity === 0 ? (
+                    <span className="absolute right-2 top-2 rounded-full bg-ribbon px-2 py-0.5 text-[11px] font-semibold text-white">Sold out</span>
+                  ) : p.quantity <= LOW ? (
+                    <span className="absolute right-2 top-2 rounded-full bg-harvest-300 px-2 py-0.5 text-[11px] font-semibold text-brand-950">
+                      {p.quantity} left
+                    </span>
+                  ) : null}
+                </div>
+                <div className="p-4">
+                  <p className="truncate font-semibold capitalize group-hover:text-brand-700">{p.name}</p>
+                  <p className="text-xs capitalize text-muted-foreground">{p.category?.name ?? "No category"}</p>
+                  <div className="mt-3 flex items-baseline justify-between">
+                    <span className="font-semibold tabular-nums">{formatNaira(Number(p.price))}</span>
+                    <span className="text-xs text-muted-foreground">{p.quantity} in stock</span>
+                  </div>
+                </div>
+              </button>
+            ))}
+      </div>
+
+      {products && visible.length === 0 ? (
+        <div className={cn(adminCard, "mt-4 p-10 text-center")}>
+          <p className="font-semibold">{products.length ? "No products match these filters." : "No products yet."}</p>
+          {!products.length ? (
+            <Button className="mt-4 gap-1.5" onClick={() => openForm({ new: true })}>
+              <Plus className="size-4" /> Add your first product
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {products && (creating || editing) ? (
+        <ProductForm
+          key={editing?.id ?? "new"}
+          product={editing}
+          categories={categories}
+          onClose={() => openForm(null)}
+          onCategoryCreated={(c) => setCategories((prev) => [...prev, c].sort((a, b) => a.name.localeCompare(b.name)))}
+          onSaved={(saved, isNew) => {
+            setProducts((prev) => (isNew ? [saved, ...(prev ?? [])] : (prev ?? []).map((p) => (p.id === saved.id ? saved : p))))
+            openForm(null)
+          }}
+          onDeleted={(id) => {
+            setProducts((prev) => (prev ?? []).filter((p) => p.id !== id))
+            openForm(null)
+          }}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+export default function AdminProductsPage() {
+  return (
+    <Suspense fallback={<div className="h-96 animate-pulse rounded-2xl bg-muted" />}>
+      <ProductsView />
+    </Suspense>
+  )
+}

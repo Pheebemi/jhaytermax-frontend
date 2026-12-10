@@ -1,142 +1,206 @@
 "use client"
 
-import Image from "next/image"
+import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
-import { ArrowLeft, CheckCircle2, ShoppingBasket, Truck } from "lucide-react"
+import { ChevronRight, Minus, PackageCheck, Plus, ShieldCheck, ShoppingBasket, Truck } from "lucide-react"
 import { toast } from "sonner"
 
-import { Button } from "@/components/ui/button"
 import { useCart } from "@/components/cart-context"
+import { LOW_STOCK, ProductCard, ProductImage, toCartItem } from "@/components/product-card"
+import { Button } from "@/components/ui/button"
 import { formatNaira } from "@/lib/currency"
-import { fetchProduct, type Product } from "@/lib/auth"
+import { fetchProduct, fetchProducts, type Product } from "@/lib/auth"
+
+const assurances = [
+  { icon: ShieldCheck, title: "Quality-checked", text: "Inspected and packed before it leaves us." },
+  { icon: Truck, title: "Delivered to you", text: "Delivery fee shown at checkout, by location." },
+  { icon: PackageCheck, title: "Secure payment", text: "Pay safely through Flutterwave." },
+]
 
 export default function ProductDetailPage() {
   const params = useParams()
+  const id = String(params.id)
+  // Keyed by id so moving to a related product starts fresh (loading state, quantity).
+  return <ProductDetail key={id} id={id} />
+}
+
+function ProductDetail({ id }: { id: string }) {
   const router = useRouter()
-  const { addItem } = useCart()
+  const { addItem, quantityOf } = useCart()
   const [product, setProduct] = useState<Product | null>(null)
+  const [related, setRelated] = useState<Product[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [qty, setQty] = useState(1)
 
   useEffect(() => {
-    const load = async () => {
-      try {
-        const data = await fetchProduct(params.id as string)
+    fetchProduct(id)
+      .then((data) => {
         setProduct(data)
-      } catch (err: any) {
-        setError(err?.message || "Failed to load product")
-      } finally {
-        setLoading(false)
-      }
-    }
-    load()
-  }, [params.id])
+        return fetchProducts().then((all) =>
+          setRelated(
+            all
+              .filter((p) => p.id !== data.id)
+              .sort((a, b) => Number(b.category?.id === data.category?.id) - Number(a.category?.id === data.category?.id))
+              .slice(0, 4)
+          )
+        )
+      })
+      .catch((err) => setError(err?.message || "We couldn't load this product."))
+      .finally(() => setLoading(false))
+  }, [id])
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gradient-to-b from-white to-amber-50">
-        <div className="mx-auto max-w-5xl px-6 py-16 text-center text-muted-foreground">
-          Loading product...
+      <main className="mx-auto grid max-w-6xl gap-10 px-5 pt-12 sm:px-6 md:grid-cols-2">
+        <div className="aspect-square animate-pulse rounded-[2rem] bg-muted" />
+        <div className="space-y-4 pt-4">
+          <div className="h-4 w-24 animate-pulse rounded bg-muted" />
+          <div className="h-10 w-3/4 animate-pulse rounded bg-muted" />
+          <div className="h-20 w-full animate-pulse rounded bg-muted" />
+          <div className="h-12 w-40 animate-pulse rounded-full bg-muted" />
         </div>
-      </div>
+      </main>
     )
   }
 
   if (error || !product) {
     return (
-      <div className="min-h-screen bg-gradient-to-b from-white to-amber-50">
-        <div className="mx-auto max-w-5xl px-6 py-16 space-y-4">
-          <Button variant="ghost" size="sm" onClick={() => router.back()} className="gap-2">
-            <ArrowLeft className="size-4" />
-            Back
+      <main className="mx-auto max-w-xl px-5 py-24 text-center sm:px-6">
+        <p className="font-display text-3xl font-semibold text-brand-950">We can’t find that product</p>
+        <p className="mt-3 text-muted-foreground">It may have sold out or been removed. There’s plenty more in the market.</p>
+        <div className="mt-8 flex justify-center gap-3">
+          <Button variant="outline" className="rounded-full" onClick={() => router.back()}>
+            Go back
           </Button>
-          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-amber-800">
-            {error || "Product not found"}
-          </div>
+          <Button asChild className="rounded-full">
+            <Link href="/products">Browse products</Link>
+          </Button>
         </div>
-      </div>
+      </main>
     )
   }
 
+  const stock = Number(product.quantity)
+  const soldOut = stock <= 0
+  const inCart = quantityOf(String(product.id))
+  const maxQty = Math.max(1, stock - inCart)
+
+  const handleAdd = () => {
+    addItem(toCartItem(product), qty)
+    toast.success(`${qty} × ${product.name} added to your cart`, {
+      action: { label: "View cart", onClick: () => router.push("/cart") },
+    })
+    setQty(1)
+  }
+
   return (
-    <div className="min-h-screen bg-gradient-to-b from-white to-amber-50">
-      <div className="mx-auto max-w-5xl px-6 py-12 space-y-6">
-        <div className="flex items-center justify-between">
-          <Button variant="ghost" size="sm" onClick={() => router.back()} className="gap-2">
-            <ArrowLeft className="size-4" />
-            Back
-          </Button>
-          <div className="text-sm text-muted-foreground">
-            {product.category?.name ?? "Uncategorized"}
-          </div>
+    <main className="mx-auto max-w-6xl px-5 pt-6 sm:px-6 sm:pt-10">
+      <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm text-muted-foreground">
+        <Link href="/" className="hover:text-brand-800">Home</Link>
+        <ChevronRight className="size-3.5" />
+        <Link href="/products" className="hover:text-brand-800">Shop</Link>
+        {product.category ? (
+          <>
+            <ChevronRight className="size-3.5" />
+            <Link href={`/products?category=${product.category.slug}`} className="capitalize hover:text-brand-800">
+              {product.category.name}
+            </Link>
+          </>
+        ) : null}
+      </nav>
+
+      <div className="mt-6 grid gap-10 md:grid-cols-2 lg:gap-16">
+        <div className="relative aspect-square overflow-hidden rounded-[2rem] bg-brand-50 ring-1 ring-black/5">
+          <ProductImage src={product.image} alt={product.name} sizes="(max-width: 768px) 100vw, 560px" priority />
         </div>
 
-        <div className="grid gap-8 md:grid-cols-[1.05fr_0.95fr]">
-          <div className="relative h-80 w-full overflow-hidden rounded-3xl bg-lime-50 md:h-full">
-            <Image
-              src={product.image}
-              alt={product.name}
-              fill
-              sizes="(max-width: 768px) 100vw, 600px"
-              className="object-cover"
-              priority
-            />
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/15 via-black/5 to-transparent" />
-          </div>
+        <div className="flex flex-col">
+          {product.category ? (
+            <p className="text-sm font-semibold uppercase tracking-[0.14em] text-harvest-700">{product.category.name}</p>
+          ) : null}
+          <h1 className="mt-2 font-display text-4xl font-semibold capitalize leading-tight text-brand-950 sm:text-5xl">
+            {product.name}
+          </h1>
+          <p className="mt-5 text-3xl font-bold tracking-tight tabular-nums text-brand-800">
+            {formatNaira(Number(product.price))}
+          </p>
 
-          <div className="space-y-4 rounded-3xl border border-slate-100 bg-white/90 p-6 shadow-sm ring-1 ring-black/5">
-            <div className="space-y-2">
-              <p className="text-sm font-semibold text-lime-700">
-                {product.category?.name ?? "Uncategorized"}
-              </p>
-              <h1 className="text-3xl font-semibold text-foreground">{product.name}</h1>
-              <p className="text-sm text-muted-foreground">{product.description}</p>
-            </div>
+          <p className="mt-2 text-sm">
+            {soldOut ? (
+              <span className="font-medium text-destructive">Sold out. Restocking soon.</span>
+            ) : stock <= LOW_STOCK ? (
+              <span className="font-medium text-harvest-700">Only {stock} left. Order soon.</span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 font-medium text-brand-700">
+                <span className="size-2 rounded-full bg-brand-500" /> In stock · {stock} available
+              </span>
+            )}
+          </p>
 
-            <div className="flex items-center gap-2 text-xs font-medium text-lime-800">
-              <span className="inline-flex items-center gap-1 rounded-full bg-lime-50 px-3 py-1 ring-1 ring-lime-100">
-                <CheckCircle2 className="size-3.5" />
-                QA passed
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-3 py-1 text-blue-800 ring-1 ring-blue-100">
-                <Truck className="size-3.5" />
-                Dispatch-ready
-              </span>
-              <span className="rounded-full bg-amber-50 px-3 py-1 text-amber-800 ring-1 ring-amber-100">
-                Stock: {product.quantity}
-              </span>
-            </div>
+          {product.description ? (
+            <p className="mt-6 text-lg leading-relaxed text-foreground/75">{product.description}</p>
+          ) : null}
 
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-2xl font-semibold text-foreground">{formatNaira(Number(product.price))}</p>
-                <p className="text-xs text-muted-foreground">Excluding freight & duties</p>
-              </div>
-              <Button
-                className="gap-2"
-                onClick={() => {
-                  addItem({
-                    id: String(product.id),
-                    name: product.name,
-                    price: Number(product.price),
-                    metric: product.category?.name ?? "Uncategorized",
-                    image: product.image,
-                    note: product.category?.name,
-                  })
-                  toast.success("Added to cart", { description: `${product.name} added to your cart` })
-                }}
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <div className="flex h-12 items-center rounded-full border border-border bg-white" role="group" aria-label="Quantity">
+              <button
+                type="button"
+                onClick={() => setQty((q) => Math.max(1, q - 1))}
+                disabled={qty <= 1 || soldOut}
+                className="flex size-12 items-center justify-center rounded-full text-foreground/70 hover:text-brand-900 disabled:opacity-30"
+                aria-label="Decrease quantity"
               >
-                <ShoppingBasket className="size-4" />
-                Add to cart
-              </Button>
+                <Minus className="size-4" />
+              </button>
+              <span className="w-10 text-center text-base font-semibold tabular-nums" aria-live="polite">{qty}</span>
+              <button
+                type="button"
+                onClick={() => setQty((q) => Math.min(maxQty, q + 1))}
+                disabled={qty >= maxQty || soldOut}
+                className="flex size-12 items-center justify-center rounded-full text-foreground/70 hover:text-brand-900 disabled:opacity-30"
+                aria-label="Increase quantity"
+              >
+                <Plus className="size-4" />
+              </button>
             </div>
+            <Button size="lg" className="h-12 flex-1 rounded-full px-8 text-base sm:flex-none" onClick={handleAdd} disabled={soldOut || inCart >= stock}>
+              <ShoppingBasket className="size-5" />
+              Add to cart · {formatNaira(Number(product.price) * qty)}
+            </Button>
           </div>
+          {inCart ? (
+            <p className="mt-3 text-sm text-muted-foreground">
+              You already have {inCart} in your cart.{" "}
+              <Link href="/cart" className="font-semibold text-brand-700 hover:underline">Review cart</Link>
+            </p>
+          ) : null}
+
+          <ul className="mt-10 grid gap-4 border-t border-border pt-8 sm:grid-cols-3 md:grid-cols-1 lg:grid-cols-3">
+            {assurances.map(({ icon: Icon, title, text }) => (
+              <li key={title} className="flex gap-3">
+                <Icon className="mt-0.5 size-5 shrink-0 text-brand-600" />
+                <div>
+                  <p className="text-sm font-semibold text-foreground">{title}</p>
+                  <p className="text-sm text-muted-foreground">{text}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
       </div>
-    </div>
+
+      {related.length > 0 ? (
+        <section className="mt-24">
+          <h2 className="font-display text-3xl font-semibold text-brand-950">You might also like</h2>
+          <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {related.map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+    </main>
   )
 }
-
-
-

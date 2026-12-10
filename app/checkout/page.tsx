@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { ArrowLeft, Loader2 } from "lucide-react"
+import { ArrowLeft, Loader2, Lock } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -11,7 +11,18 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useCart } from "@/components/cart-context"
 import { formatNaira } from "@/lib/currency"
-import { createOrder, fetchStates, fetchLocations, type State, type Location } from "@/lib/auth"
+import {
+  createOrder,
+  ensureProfileWithRefresh,
+  fetchStates,
+  fetchLocations,
+  getTokens,
+  type State,
+  type Location,
+} from "@/lib/auth"
+import { saveOrder } from "@/lib/orders"
+
+const CONTACT_KEY = "jhaytermax-contact"
 
 export default function CheckoutPage() {
   const router = useRouter()
@@ -23,6 +34,32 @@ export default function CheckoutPage() {
   const [selectedLocationId, setSelectedLocationId] = useState<number | null>(null)
   const [detailedAddress, setDetailedAddress] = useState("")
   const [notes, setNotes] = useState("")
+  const [signedIn, setSignedIn] = useState(false)
+  const [contact, setContact] = useState({ name: "", email: "", phone: "" })
+
+  // Pre-fill contact details: from the account if signed in, else from this device's last order.
+  useEffect(() => {
+    let saved: Partial<typeof contact> = {}
+    try {
+      saved = JSON.parse(localStorage.getItem(CONTACT_KEY) || "{}")
+    } catch {
+      /* ignore */
+    }
+    if (!getTokens()) {
+      setContact((c) => ({ ...c, ...saved }))
+      return
+    }
+    ensureProfileWithRefresh()
+      .then((me) => {
+        setSignedIn(true)
+        setContact((c) => ({
+          name: c.name || saved.name || "",
+          email: c.email || me.email || saved.email || "",
+          phone: c.phone || saved.phone || "",
+        }))
+      })
+      .catch(() => setContact((c) => ({ ...c, ...saved })))
+  }, [])
 
   useEffect(() => {
     const load = async () => {
@@ -71,8 +108,13 @@ export default function CheckoutPage() {
       return
     }
 
+    if (!contact.name.trim() || !contact.phone.trim() || !contact.email.trim()) {
+      toast.error("Please add your name, phone number and email")
+      return
+    }
+
     if (!selectedStateId || !selectedLocationId) {
-      toast.error("Please select a state and location")
+      toast.error("Please select a state and area for delivery")
       return
     }
 
@@ -86,14 +128,28 @@ export default function CheckoutPage() {
         location_id: selectedLocationId,
         detailed_address: detailedAddress,
         notes: notes,
+        customer_name: contact.name.trim(),
+        customer_email: contact.email.trim(),
+        customer_phone: contact.phone.trim(),
       })
 
+      try {
+        localStorage.setItem(CONTACT_KEY, JSON.stringify(contact))
+      } catch {
+        /* ignore */
+      }
+      saveOrder({
+        id: order.id,
+        orderId: order.order_id,
+        token: order.access_token,
+        total: order.total_amount,
+        createdAt: order.created_at,
+      })
       clear()
-      toast.success("Order created successfully")
-      console.log("Order created:", order, "Order ID:", order.id)
-      router.push(`/payment?order_id=${order.id}`)
+      toast.success(`Order ${order.order_id} placed`, { description: "Taking you to secure payment…" })
+      router.push(`/payment?order_id=${order.id}&token=${encodeURIComponent(order.access_token)}`)
     } catch (err: any) {
-      toast.error("Failed to create order", { description: err?.message })
+      toast.error("We couldn't place your order", { description: err?.message })
     } finally {
       setLoading(false)
     }
@@ -101,40 +157,105 @@ export default function CheckoutPage() {
 
   if (state.items.length === 0) {
     return (
-      <div className="min-h-screen bg-gradient-to-b from-white to-amber-50">
-        <div className="mx-auto max-w-5xl px-6 py-12">
-          <div className="rounded-2xl border border-dashed border-lime-200 bg-white/80 p-10 text-center">
-            <p className="text-lg font-semibold text-lime-900">Your cart is empty</p>
-            <p className="mt-2 text-sm text-lime-800/90">Add items to your cart before checkout.</p>
-            <Button asChild className="mt-4">
-              <Link href="/products">Browse products</Link>
-            </Button>
-          </div>
-        </div>
-      </div>
+      <main className="mx-auto max-w-xl px-5 py-24 text-center sm:px-6">
+        <h1 className="font-display text-4xl font-semibold text-brand-950">Nothing to check out yet</h1>
+        <p className="mt-3 text-lg text-muted-foreground">Add a few things to your basket first.</p>
+        <Button asChild size="lg" className="mt-8 rounded-full px-8">
+          <Link href="/products">Browse products</Link>
+        </Button>
+      </main>
     )
   }
 
-  return (
-    <div className="min-h-screen bg-gradient-to-b from-white to-amber-50">
-      <div className="mx-auto max-w-5xl px-6 py-12">
-        <Link href="/cart" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="size-4" />
-          Back to cart
-        </Link>
+  const fieldClass =
+    "mt-2 flex h-12 w-full rounded-xl border border-input bg-white px-4 text-sm transition focus-visible:border-brand-500 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-100 disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60"
 
-        <div className="mt-6 grid gap-6 lg:grid-cols-[2fr_1fr]">
+  return (
+    <main className="mx-auto max-w-6xl px-5 pt-8 sm:px-6 sm:pt-12">
+      <Link href="/cart" className="inline-flex items-center gap-2 text-sm font-medium text-brand-700 hover:text-brand-900">
+        <ArrowLeft className="size-4" />
+        Back to basket
+      </Link>
+      <h1 className="mt-4 font-display text-4xl font-semibold text-brand-950 sm:text-5xl">Checkout</h1>
+      <ol className="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground" aria-label="Checkout steps">
+        <li className="text-brand-700">1. Basket ✓</li>
+        <li aria-hidden>→</li>
+        <li className="font-semibold text-foreground">2. Details &amp; delivery</li>
+        <li aria-hidden>→</li>
+        <li>3. Payment</li>
+      </ol>
+
+        <div className="mt-8 grid items-start gap-8 lg:grid-cols-[1fr_380px]">
           <form onSubmit={handleSubmit} className="space-y-6">
-            <div className="rounded-2xl border border-slate-100 bg-white/90 p-6 shadow-sm ring-1 ring-black/5">
-              <h2 className="text-lg font-semibold text-foreground">Delivery Information</h2>
-              <div className="mt-4 space-y-4">
+            <div className="rounded-2xl border border-border/70 bg-white p-6 sm:p-8">
+              <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <Label htmlFor="state">State *</Label>
+                  <h2 className="font-display text-2xl font-semibold text-foreground">Your details</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    No account needed. We’ll use these to confirm your order and reach you on delivery day.
+                  </p>
+                </div>
+                {!signedIn ? (
+                  <Link href="/login?next=/checkout" className="text-sm font-semibold text-brand-700 hover:text-brand-900">
+                    Have an account? Sign in
+                  </Link>
+                ) : null}
+              </div>
+              <div className="mt-6 grid gap-5 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <Label htmlFor="customer_name">Full name</Label>
+                  <input
+                    id="customer_name"
+                    value={contact.name}
+                    onChange={(e) => setContact((c) => ({ ...c, name: e.target.value }))}
+                    autoComplete="name"
+                    required
+                    placeholder="Adaeze Okafor"
+                    className={fieldClass}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="customer_phone">Phone number</Label>
+                  <input
+                    id="customer_phone"
+                    type="tel"
+                    value={contact.phone}
+                    onChange={(e) => setContact((c) => ({ ...c, phone: e.target.value }))}
+                    autoComplete="tel"
+                    inputMode="tel"
+                    required
+                    placeholder="0803 123 4567"
+                    className={fieldClass}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="customer_email">Email</Label>
+                  <input
+                    id="customer_email"
+                    type="email"
+                    value={contact.email}
+                    onChange={(e) => setContact((c) => ({ ...c, email: e.target.value }))}
+                    autoComplete="email"
+                    required
+                    placeholder="you@example.com"
+                    className={fieldClass}
+                  />
+                  <p className="mt-1.5 text-xs text-muted-foreground">For your receipt. You can track your order with it too.</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-border/70 bg-white p-6 sm:p-8">
+              <h2 className="font-display text-2xl font-semibold text-foreground">Where should we deliver?</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Choose your state and area to see the delivery fee.</p>
+              <div className="mt-6 grid gap-5 sm:grid-cols-2">
+                <div>
+                  <Label htmlFor="state">State</Label>
                   <select
                     id="state"
                     value={selectedStateId || ""}
                     onChange={(e) => setSelectedStateId(e.target.value ? Number(e.target.value) : null)}
-                    className="mt-1 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className={fieldClass}
                     required
                   >
                     <option value="">Select a state</option>
@@ -147,16 +268,16 @@ export default function CheckoutPage() {
                 </div>
 
                 <div>
-                  <Label htmlFor="location">Location *</Label>
+                  <Label htmlFor="location">Area</Label>
                   <select
                     id="location"
                     value={selectedLocationId || ""}
                     onChange={(e) => setSelectedLocationId(e.target.value ? Number(e.target.value) : null)}
-                    className="mt-1 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                    className={fieldClass}
                     required
                     disabled={!selectedStateId || locations.length === 0}
                   >
-                    <option value="">Select a location</option>
+                    <option value="">{selectedStateId ? "Select your area" : "Choose a state first"}</option>
                     {locations.map((location) => (
                       <option key={location.id} value={location.id}>
                         {location.name} - {formatNaira(Number(location.delivery_fee))}
@@ -165,77 +286,82 @@ export default function CheckoutPage() {
                   </select>
                 </div>
 
-                <div>
-                  <Label htmlFor="detailed_address">Detailed Address (Optional)</Label>
+                <div className="sm:col-span-2">
+                  <Label htmlFor="detailed_address">
+                    Street address <span className="font-normal text-muted-foreground">(recommended)</span>
+                  </Label>
                   <textarea
                     id="detailed_address"
                     value={detailedAddress}
                     onChange={(e) => setDetailedAddress(e.target.value)}
                     rows={3}
-                    className="mt-1 flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    placeholder="Street address, building, apartment, etc."
+                    className={`${fieldClass} h-auto py-3`}
+                    placeholder="House number, street, landmark. Helps our rider find you quickly."
                   />
                 </div>
 
-                <div>
-                  <Label htmlFor="notes">Order Notes (Optional)</Label>
+                <div className="sm:col-span-2">
+                  <Label htmlFor="notes">
+                    Notes for the rider <span className="font-normal text-muted-foreground">(optional)</span>
+                  </Label>
                   <textarea
                     id="notes"
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    rows={3}
-                    className="mt-1 flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    placeholder="Special instructions or notes for this order"
+                    rows={2}
+                    className={`${fieldClass} h-auto py-3`}
+                    placeholder="e.g. Call when you're at the gate"
                   />
                 </div>
               </div>
             </div>
 
-            <Button type="submit" className="w-full" size="lg" disabled={loading}>
+            <Button type="submit" className="h-12 w-full rounded-full text-base" size="lg" disabled={loading}>
               {loading ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
-                  Processing...
+                  Placing your order…
                 </>
               ) : (
-                "Proceed to payment"
+                <>
+                  <Lock className="size-4" />
+                  {`Place order & pay · ${formatNaira(totalAmount)}`}
+                </>
               )}
             </Button>
           </form>
 
-          <div className="rounded-2xl border border-slate-100 bg-white/90 p-6 shadow-sm ring-1 ring-black/5">
-            <h2 className="text-lg font-semibold text-foreground">Order Summary</h2>
-            <div className="mt-4 space-y-3 text-sm">
-              <div className="flex items-center justify-between text-muted-foreground">
-                <span>Items</span>
-                <span>{state.items.reduce((sum, i) => sum + i.quantity, 0)}</span>
+          <aside className="rounded-2xl border border-border/70 bg-white p-6 lg:sticky lg:top-24">
+            <h2 className="font-display text-xl font-semibold text-foreground">Your order</h2>
+            <ul className="mt-5 space-y-3">
+              {state.items.map((item) => (
+                <li key={item.id} className="flex items-center justify-between gap-3 text-sm">
+                  <span className="min-w-0 truncate capitalize">
+                    <span className="font-semibold tabular-nums text-brand-700">{item.quantity}×</span> {item.name}
+                  </span>
+                  <span className="shrink-0 tabular-nums">{formatNaira(item.price * item.quantity)}</span>
+                </li>
+              ))}
+            </ul>
+            <dl className="mt-5 space-y-3 border-t border-border pt-5 text-sm">
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Subtotal</dt>
+                <dd className="tabular-nums">{formatNaira(subtotal)}</dd>
               </div>
-              <div className="flex items-center justify-between text-muted-foreground">
-                <span>Subtotal</span>
-                <span>{formatNaira(subtotal)}</span>
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Delivery</dt>
+                <dd className="tabular-nums">
+                  {selectedLocation ? formatNaira(Number(selectedLocation.delivery_fee)) : <span className="text-muted-foreground">Choose an area</span>}
+                </dd>
               </div>
-              {selectedLocation ? (
-                <div className="flex items-center justify-between text-muted-foreground">
-                  <span>Delivery Fee</span>
-                  <span>{formatNaira(Number(selectedLocation.delivery_fee))}</span>
-                </div>
-              ) : (
-                <div className="flex items-center justify-between text-muted-foreground">
-                  <span>Delivery Fee</span>
-                  <span>Select location</span>
-                </div>
-              )}
+            </dl>
+            <div className="mt-5 flex items-baseline justify-between border-t border-border pt-5">
+              <span className="font-semibold">Total</span>
+              <span className="text-2xl font-bold tracking-tight tabular-nums text-brand-900">{formatNaira(totalAmount)}</span>
             </div>
-            <div className="mt-5 border-t border-slate-100 pt-4">
-              <div className="flex items-center justify-between text-base font-semibold">
-                <span>Total</span>
-                <span>{formatNaira(totalAmount)}</span>
-              </div>
-            </div>
-          </div>
+          </aside>
         </div>
-      </div>
-    </div>
+    </main>
   )
 }
 

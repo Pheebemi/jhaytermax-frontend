@@ -1,289 +1,401 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { useRouter } from "next/navigation"
-import { Loader2, Eye, CheckCircle2 } from "lucide-react"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
+import { Loader2, Mail, MapPin, MessageCircle, Phone, RefreshCw, Search, StickyNote, UserRound, X } from "lucide-react"
 import { toast } from "sonner"
 
+import { adminCard, adminField, AdminPageHeader, useEscape } from "@/components/admin/admin-shell"
+import { ProductImage } from "@/components/product-card"
 import { Button } from "@/components/ui/button"
-import {
-  fetchOrders,
-  updateOrderStatus,
-  getTokens,
-  ensureProfileWithRefresh,
-  type Order,
-} from "@/lib/auth"
+import { fetchAdminOrders, updateOrderStatus, type Order } from "@/lib/auth"
 import { formatNaira } from "@/lib/currency"
+import { ORDER_STEPS, PAYMENT_LABEL, PAYMENT_STYLE, STATUS_LABEL, STATUS_STYLE } from "@/lib/orders"
+import { cn } from "@/lib/utils"
 
-const STATUS_OPTIONS = [
-  { value: "pending", label: "Pending" },
+const STATUS_TABS = [
+  { value: "all", label: "All" },
+  { value: "pending", label: "Awaiting payment" },
   { value: "confirmed", label: "Confirmed" },
-  { value: "processing", label: "Processing" },
-  { value: "shipped", label: "Shipped" },
+  { value: "processing", label: "Packing" },
+  { value: "shipped", label: "Out for delivery" },
   { value: "delivered", label: "Delivered" },
   { value: "cancelled", label: "Cancelled" },
 ]
 
-export default function AdminOrdersPage() {
-  const router = useRouter()
-  const [orders, setOrders] = useState<Order[]>([])
-  const [loading, setLoading] = useState(true)
-  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null)
-  const [statusFilter, setStatusFilter] = useState<string>("all")
-  const [updating, setUpdating] = useState<number | null>(null)
+const NEXT_STEP: Record<string, { status: string; label: string } | undefined> = {
+  confirmed: { status: "processing", label: "Start packing" },
+  processing: { status: "shipped", label: "Send out for delivery" },
+  shipped: { status: "delivered", label: "Mark as delivered" },
+}
 
-  useEffect(() => {
-    const init = async () => {
-      const tokens = getTokens()
-      if (!tokens) {
-        router.replace("/login")
-        return
-      }
-      try {
-        const me = await ensureProfileWithRefresh()
-        const isAdmin = me.role === "admin" || me.is_staff || me.is_superuser
-        if (!isAdmin) {
-          router.replace("/login")
-          return
-        }
-        setLoading(false)
-        // Load data after auth check passes
-        try {
-          const o = await fetchOrders()
-          setOrders(o)
-        } catch (err: any) {
-          console.error("Failed to load orders:", err)
-          toast.error("Failed to load orders", { description: err?.message })
-        }
-      } catch {
-        router.replace("/login")
-        return
-      }
-    }
-    init()
-  }, [router])
+function whatsappLink(phone: string) {
+  let digits = phone.replace(/\D/g, "")
+  if (digits.startsWith("0")) digits = `234${digits.slice(1)}`
+  return `https://wa.me/${digits}`
+}
 
-  const filteredOrders = orders.filter((o) => statusFilter === "all" || o.status === statusFilter)
+const when = (iso: string) => new Date(iso).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" })
 
-  const handleStatusUpdate = async (orderId: number, newStatus: string) => {
-    setUpdating(orderId)
+function OrderDetail({
+  order,
+  onClose,
+  onUpdated,
+}: {
+  order: Order
+  onClose: () => void
+  onUpdated: (o: Order) => void
+}) {
+  const [saving, setSaving] = useState<string | null>(null)
+  const next = NEXT_STEP[order.status]
+  useEscape(onClose)
+
+  const setStatus = async (status: string) => {
+    if (status === order.status) return
+    if (status === "cancelled" && !window.confirm(`Cancel ${order.order_id}? Its items go back into stock.`)) return
+    setSaving(status)
     try {
-      const updated = await updateOrderStatus(orderId, newStatus)
-      setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)))
-      if (selectedOrder?.id === orderId) {
-        setSelectedOrder(updated)
-      }
-      toast.success("Order status updated")
-    } catch (err: any) {
-      toast.error("Failed to update status", { description: err?.message })
+      const updated = await updateOrderStatus(order.id, status)
+      onUpdated(updated)
+      toast.success(`${order.order_id}: ${STATUS_LABEL[status]}`)
+    } catch (err) {
+      toast.error("Couldn't update the order", { description: err instanceof Error ? err.message : undefined })
     } finally {
-      setUpdating(null)
+      setSaving(null)
     }
-  }
-
-  if (loading) {
-    return (
-      <div className="space-y-4">
-        <div className="rounded-2xl border border-slate-100 bg-white/90 p-5 shadow-sm ring-1 ring-black/5">
-          Loading orders...
-        </div>
-      </div>
-    )
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-sm font-semibold text-slate-700">Orders</p>
-          <h1 className="text-2xl font-semibold text-foreground">Manage orders</h1>
-        </div>
-        <div className="flex items-center gap-2">
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="rounded-md border border-input bg-background px-3 py-2 text-sm"
-          >
-            <option value="all">All Status</option>
-            {STATUS_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-        <div className="space-y-4">
-          {filteredOrders.length === 0 ? (
-            <div className="rounded-2xl border border-slate-100 bg-white/90 p-8 text-center shadow-sm ring-1 ring-black/5">
-              <p className="text-sm text-muted-foreground">No orders found</p>
-            </div>
-          ) : (
-            filteredOrders.map((order) => (
-              <div
-                key={order.id}
-                className="rounded-2xl border border-slate-100 bg-white/90 p-5 shadow-sm ring-1 ring-black/5"
-              >
-                <div className="flex items-start justify-between">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2">
-                      <p className="text-sm font-semibold text-foreground">{order.order_id}</p>
-                      <span
-                        className={`rounded-full px-2 py-1 text-xs font-medium ${
-                          order.status === "delivered"
-                            ? "bg-green-100 text-green-800"
-                            : order.status === "cancelled"
-                              ? "bg-red-100 text-red-800"
-                              : "bg-amber-100 text-amber-800"
-                        }`}
-                      >
-                        {order.status}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {order.buyer_username} ({order.buyer_email})
-                    </p>
-                    <p className="mt-2 text-sm font-semibold text-foreground">
-                      {formatNaira(Number(order.total_amount))}
-                    </p>
-                    {order.delivery_location_name && (
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {order.delivery_location_state} - {order.delivery_location_name}
-                      </p>
-                    )}
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {new Date(order.created_at).toLocaleString()}
-                    </p>
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="gap-2"
-                    onClick={() => setSelectedOrder(order)}
-                  >
-                    <Eye className="size-4" />
-                    View
-                  </Button>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-
-        {selectedOrder && (
-          <div className="rounded-2xl border border-slate-100 bg-white/90 p-5 shadow-sm ring-1 ring-black/5">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-foreground">Order Details</h2>
-              <Button variant="ghost" size="sm" onClick={() => setSelectedOrder(null)}>
-                Close
-              </Button>
-            </div>
-
-            <div className="mt-4 space-y-4">
-              <div>
-                <p className="text-xs font-medium text-muted-foreground">Order ID</p>
-                <p className="text-sm font-semibold text-foreground">{selectedOrder.order_id}</p>
-              </div>
-
-              <div>
-                <p className="text-xs font-medium text-muted-foreground">Customer</p>
-                <p className="text-sm text-foreground">{selectedOrder.buyer_username}</p>
-                <p className="text-xs text-muted-foreground">{selectedOrder.buyer_email}</p>
-              </div>
-
-              <div>
-                <p className="text-xs font-medium text-muted-foreground">Status</p>
-                <select
-                  value={selectedOrder.status}
-                  onChange={(e) => handleStatusUpdate(selectedOrder.id, e.target.value)}
-                  disabled={updating === selectedOrder.id}
-                  className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                >
-                  {STATUS_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-                {updating === selectedOrder.id && (
-                  <Loader2 className="mt-2 size-4 animate-spin text-muted-foreground" />
-                )}
-              </div>
-
-              {selectedOrder.delivery_location_name && (
-                <div>
-                  <p className="text-xs font-medium text-muted-foreground">Delivery Location</p>
-                  <p className="text-sm text-foreground">
-                    {selectedOrder.delivery_location_state} - {selectedOrder.delivery_location_name}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Fee: {formatNaira(Number(selectedOrder.delivery_fee))}
-                  </p>
-                </div>
-              )}
-
-              {selectedOrder.shipping_address && (
-                <div>
-                  <p className="text-xs font-medium text-muted-foreground">Address</p>
-                  <p className="text-sm text-foreground">{selectedOrder.shipping_address}</p>
-                </div>
-              )}
-
-              <div>
-                <p className="text-xs font-medium text-muted-foreground">Items</p>
-                <div className="mt-2 space-y-2">
-                  {selectedOrder.items.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 px-3 py-2"
-                    >
-                      <div>
-                        <p className="text-sm font-medium text-foreground">{item.product_name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {item.quantity} x {formatNaira(Number(item.price))}
-                        </p>
-                      </div>
-                      <p className="text-sm font-semibold text-foreground">
-                        {formatNaira(Number(item.subtotal))}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="border-t border-slate-100 pt-4">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-muted-foreground">Subtotal</span>
-                  <span className="font-semibold text-foreground">
-                    {formatNaira(
-                      selectedOrder.items.reduce(
-                        (sum, item) => sum + Number(item.subtotal),
-                        0
-                      ) - Number(selectedOrder.delivery_fee)
-                    )}
-                  </span>
-                </div>
-                {Number(selectedOrder.delivery_fee) > 0 && (
-                  <div className="mt-2 flex items-center justify-between text-sm">
-                    <span className="text-muted-foreground">Delivery Fee</span>
-                    <span className="font-semibold text-foreground">
-                      {formatNaira(Number(selectedOrder.delivery_fee))}
-                    </span>
-                  </div>
-                )}
-                <div className="mt-2 flex items-center justify-between border-t border-slate-100 pt-2 text-base font-semibold">
-                  <span>Total</span>
-                  <span>{formatNaira(Number(selectedOrder.total_amount))}</span>
-                </div>
-              </div>
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={onClose} role="dialog" aria-modal="true" aria-label={`Order ${order.order_id}`}>
+      <div className="flex h-full w-full max-w-xl flex-col bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <header className="flex items-start justify-between gap-4 border-b border-border p-5">
+          <div>
+            <p className="font-mono text-sm text-muted-foreground">{order.order_id}</p>
+            <h2 className="mt-0.5 font-display text-2xl font-semibold">{order.customer_name || order.buyer_username || "Customer"}</h2>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium ring-1", STATUS_STYLE[order.status])}>
+                {STATUS_LABEL[order.status] ?? order.status}
+              </span>
+              <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium ring-1", PAYMENT_STYLE[order.payment_status])}>
+                {PAYMENT_LABEL[order.payment_status]}
+              </span>
+              <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                {order.is_guest ? "Guest checkout" : `Account: ${order.buyer_username}`}
+              </span>
             </div>
           </div>
-        )}
+          <button onClick={onClose} className="rounded-lg p-2 hover:bg-muted" aria-label="Close">
+            <X className="size-5" />
+          </button>
+        </header>
+
+        <div className="flex-1 space-y-6 overflow-y-auto p-5">
+          {/* Fulfilment */}
+          <section className="rounded-xl bg-muted/50 p-4">
+            <p className="text-sm font-semibold">Update status</p>
+            {order.status === "pending" && order.payment_status !== "paid" ? (
+              <p className="mt-1 text-xs text-muted-foreground">
+                Not paid yet. It confirms automatically when payment succeeds. Confirm manually only if paid another way.
+              </p>
+            ) : null}
+            {next ? (
+              <Button className="mt-3 w-full" onClick={() => setStatus(next.status)} disabled={Boolean(saving)}>
+                {saving === next.status ? <Loader2 className="size-4 animate-spin" /> : null}
+                {next.label}
+              </Button>
+            ) : null}
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {[...ORDER_STEPS.map((s) => s.status), "cancelled"].map((s) => (
+                <button
+                  key={s}
+                  onClick={() => setStatus(s)}
+                  disabled={Boolean(saving)}
+                  className={cn(
+                    "rounded-full border px-3 py-1 text-xs font-medium transition disabled:opacity-50",
+                    s === order.status
+                      ? "border-brand-700 bg-brand-700 text-cream"
+                      : s === "cancelled"
+                        ? "border-border bg-white text-red-700 hover:border-red-300"
+                        : "border-border bg-white hover:border-brand-500"
+                  )}
+                >
+                  {saving === s ? "…" : STATUS_LABEL[s]}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {/* Customer */}
+          <section>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Customer</h3>
+            <div className="mt-2 space-y-2 text-sm">
+              <p className="flex items-center gap-2"><UserRound className="size-4 text-muted-foreground" /> {order.customer_name || "-"}</p>
+              {order.customer_phone ? (
+                <p className="flex flex-wrap items-center gap-2">
+                  <Phone className="size-4 text-muted-foreground" />
+                  <a href={`tel:${order.customer_phone}`} className="font-medium text-brand-700 hover:underline">{order.customer_phone}</a>
+                  <a
+                    href={whatsappLink(order.customer_phone)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-800 hover:bg-brand-100"
+                  >
+                    <MessageCircle className="size-3" /> WhatsApp
+                  </a>
+                </p>
+              ) : null}
+              {order.customer_email || order.buyer_email ? (
+                <p className="flex items-center gap-2">
+                  <Mail className="size-4 text-muted-foreground" />
+                  <a href={`mailto:${order.customer_email || order.buyer_email}`} className="text-brand-700 hover:underline">
+                    {order.customer_email || order.buyer_email}
+                  </a>
+                </p>
+              ) : null}
+            </div>
+          </section>
+
+          {/* Delivery */}
+          <section>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Delivery</h3>
+            <div className="mt-2 space-y-2 text-sm">
+              <p className="flex items-start gap-2">
+                <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                <span>
+                  {order.delivery_location_name ? `${order.delivery_location_name}, ${order.delivery_location_state}` : "No area chosen"}
+                  {order.shipping_address ? <span className="block text-muted-foreground">{order.shipping_address}</span> : null}
+                </span>
+              </p>
+              {order.notes ? (
+                <p className="flex items-start gap-2 rounded-lg bg-harvest-100/60 p-3">
+                  <StickyNote className="mt-0.5 size-4 shrink-0 text-harvest-700" />
+                  <span>{order.notes}</span>
+                </p>
+              ) : null}
+            </div>
+          </section>
+
+          {/* Items */}
+          <section>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Items</h3>
+            <ul className="mt-2 divide-y divide-border rounded-xl border border-border">
+              {order.items.map((item) => (
+                <li key={item.id} className="flex items-center gap-3 p-3">
+                  <span className="relative size-11 shrink-0 overflow-hidden rounded-lg bg-brand-50">
+                    <ProductImage src={item.product_image} alt="" sizes="44px" />
+                  </span>
+                  <span className="min-w-0 flex-1 text-sm">
+                    <span className="block truncate font-medium capitalize">{item.product_name}</span>
+                    <span className="text-xs text-muted-foreground">{item.quantity} × {formatNaira(Number(item.price))}</span>
+                  </span>
+                  <span className="text-sm font-medium tabular-nums">{formatNaira(Number(item.subtotal))}</span>
+                </li>
+              ))}
+            </ul>
+            <dl className="mt-3 space-y-1.5 text-sm">
+              <div className="flex justify-between text-muted-foreground">
+                <dt>Delivery fee</dt>
+                <dd className="tabular-nums">{formatNaira(Number(order.delivery_fee))}</dd>
+              </div>
+              <div className="flex justify-between text-base font-semibold">
+                <dt>Total</dt>
+                <dd className="tabular-nums">{formatNaira(Number(order.total_amount))}</dd>
+              </div>
+            </dl>
+          </section>
+
+          <p className="text-xs text-muted-foreground">
+            Placed {when(order.created_at)} · Last updated {when(order.updated_at)}
+          </p>
+        </div>
       </div>
     </div>
   )
 }
 
+function OrdersView() {
+  const params = useSearchParams()
+  const router = useRouter()
+  const pathname = usePathname()
 
+  const status = params.get("status") ?? "all"
+  const payment = params.get("payment") ?? "all"
+  const customer = params.get("customer") ?? "all"
+  const q = params.get("q") ?? ""
+  const openId = Number(params.get("open")) || null
+
+  const [orders, setOrders] = useState<Order[] | null>(null)
+  const [draft, setDraft] = useState(q)
+  const [refreshing, setRefreshing] = useState(false)
+
+  const setParams = useCallback(
+    (next: Record<string, string | null>) => {
+      const sp = new URLSearchParams(params.toString())
+      Object.entries(next).forEach(([k, v]) => (v && v !== "all" ? sp.set(k, v) : sp.delete(k)))
+      router.replace(sp.size ? `${pathname}?${sp}` : pathname, { scroll: false })
+    },
+    [params, pathname, router]
+  )
+
+  const fetchOrders = useCallback(
+    () =>
+      fetchAdminOrders({ status, payment, customer, q })
+        .then(setOrders)
+        .catch((err) => toast.error("Couldn't load orders", { description: err?.message })),
+    [status, payment, customer, q]
+  )
+
+  useEffect(() => {
+    fetchOrders()
+  }, [fetchOrders])
+
+  const load = () => {
+    setRefreshing(true)
+    fetchOrders().finally(() => setRefreshing(false))
+  }
+
+  useEffect(() => {
+    if (draft === q) return
+    const t = setTimeout(() => setParams({ q: draft.trim() || null }), 300)
+    return () => clearTimeout(t)
+  }, [draft, q, setParams])
+
+  const open = useMemo(() => orders?.find((o) => o.id === openId) ?? null, [orders, openId])
+
+  const replaceOrder = (updated: Order) =>
+    setOrders((prev) => {
+      if (!prev) return prev
+      // Drop it from a status-filtered list it no longer belongs to, except while it's open.
+      return prev.map((o) => (o.id === updated.id ? updated : o))
+    })
+
+  return (
+    <div>
+      <AdminPageHeader
+        title="Orders"
+        description="Every order, from guests and account holders alike."
+        actions={
+          <Button variant="outline" size="sm" className="gap-1.5" onClick={load} disabled={refreshing}>
+            <RefreshCw className={cn("size-3.5", refreshing && "animate-spin")} /> Refresh
+          </Button>
+        }
+      />
+
+      <div className={cn(adminCard, "p-4")}>
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+          <label className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder="Search order number, name, phone or email"
+              className={cn(adminField, "pl-9")}
+            />
+          </label>
+          <select value={payment} onChange={(e) => setParams({ payment: e.target.value })} className={cn(adminField, "lg:w-40")} aria-label="Payment">
+            <option value="all">Any payment</option>
+            <option value="paid">Paid</option>
+            <option value="unpaid">Not paid</option>
+          </select>
+          <select value={customer} onChange={(e) => setParams({ customer: e.target.value })} className={cn(adminField, "lg:w-44")} aria-label="Customer type">
+            <option value="all">All customers</option>
+            <option value="guest">Guest checkouts</option>
+            <option value="account">Account holders</option>
+          </select>
+        </div>
+        <div className="mt-3 flex gap-1.5 overflow-x-auto scrollbar-none">
+          {STATUS_TABS.map((t) => (
+            <button
+              key={t.value}
+              onClick={() => setParams({ status: t.value })}
+              className={cn(
+                "shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium transition",
+                status === t.value ? "bg-brand-800 text-cream" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className={cn(adminCard, "mt-4 overflow-hidden")}>
+        {orders === null ? (
+          <div className="space-y-2 p-4">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="h-12 animate-pulse rounded-lg bg-muted" />
+            ))}
+          </div>
+        ) : orders.length === 0 ? (
+          <p className="p-10 text-center text-muted-foreground">No orders match these filters.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-sm">
+              <thead className="border-b border-border bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-3 font-medium">Order</th>
+                  <th className="px-4 py-3 font-medium">Customer</th>
+                  <th className="px-4 py-3 font-medium">Delivery</th>
+                  <th className="px-4 py-3 font-medium">Payment</th>
+                  <th className="px-4 py-3 font-medium">Status</th>
+                  <th className="px-4 py-3 text-right font-medium">Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {orders.map((o) => (
+                  <tr
+                    key={o.id}
+                    onClick={() => setParams({ open: String(o.id) })}
+                    className="cursor-pointer transition hover:bg-brand-50/50"
+                  >
+                    <td className="px-4 py-3">
+                      <span className="block font-mono text-xs font-semibold">{o.order_id}</span>
+                      <span className="text-xs text-muted-foreground">{when(o.created_at)}</span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="block font-medium">{o.customer_name || o.buyer_username || "-"}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {o.customer_phone || o.customer_email}
+                        {o.is_guest ? " · Guest" : ""}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-muted-foreground">
+                      {o.delivery_location_name ? `${o.delivery_location_name}, ${o.delivery_location_state}` : "-"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium ring-1", PAYMENT_STYLE[o.payment_status])}>
+                        {PAYMENT_LABEL[o.payment_status]}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium ring-1", STATUS_STYLE[o.status])}>
+                        {STATUS_LABEL[o.status] ?? o.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatNaira(Number(o.total_amount))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+      {orders && orders.length ? (
+        <p className="mt-3 text-sm text-muted-foreground">
+          {orders.length} order{orders.length === 1 ? "" : "s"} ·{" "}
+          {formatNaira(orders.filter((o) => o.status !== "cancelled").reduce((s, o) => s + Number(o.total_amount), 0))} in total
+        </p>
+      ) : null}
+
+      {open ? <OrderDetail order={open} onClose={() => setParams({ open: null })} onUpdated={replaceOrder} /> : null}
+    </div>
+  )
+}
+
+export default function AdminOrdersPage() {
+  return (
+    <Suspense fallback={<div className="h-96 animate-pulse rounded-2xl bg-muted" />}>
+      <OrdersView />
+    </Suspense>
+  )
+}

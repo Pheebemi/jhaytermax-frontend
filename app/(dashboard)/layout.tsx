@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react"
 
+import { AdminShell } from "@/components/admin/admin-shell"
 import { Button } from "@/components/ui/button"
 import { logoutAndRedirect } from "@/lib/auth"
 
@@ -46,6 +47,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const navItems = isAdmin ? adminNav : buyerNav
   const portalLabel = isAdmin ? "Admin Portal" : "Buyer Portal"
   const [open, setOpen] = useState(false)
+
+  if (isAdmin) return <AdminShell>{children}</AdminShell>
 
   const MobileNav = () => (
     <div className="flex items-center justify-between gap-3 rounded-2xl border border-lime-100 bg-white/90 px-4 py-3 shadow-sm ring-1 ring-black/5 lg:hidden">

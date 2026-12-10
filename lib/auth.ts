@@ -3,7 +3,7 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000"
 
 export type Tokens = { access: string; refresh: string }
-export type Category = { id: number; name: string; slug: string }
+export type Category = { id: number; name: string; slug: string; product_count?: number }
 export type Product = {
   id: number
   name: string
@@ -185,8 +185,7 @@ export async function createCategory(data: { name: string }): Promise<Category> 
     body: JSON.stringify(data),
   })
   if (!res.ok) {
-    const msg = await res.text()
-    throw new Error(msg || "Failed to create category")
+    throw new Error(await readError(res, "Failed to create category"))
   }
   return res.json()
 }
@@ -200,8 +199,7 @@ export async function updateCategory(id: number, data: { name: string }): Promis
     body: JSON.stringify(data),
   })
   if (!res.ok) {
-    const msg = await res.text()
-    throw new Error(msg || "Failed to update category")
+    throw new Error(await readError(res, "Failed to update category"))
   }
   return res.json()
 }
@@ -213,8 +211,7 @@ export async function deleteCategory(id: number): Promise<void> {
     method: "DELETE",
   })
   if (!res.ok) {
-    const msg = await res.text()
-    throw new Error(msg || "Failed to delete category")
+    throw new Error(await readError(res, "Failed to delete category"))
   }
 }
 
@@ -244,8 +241,7 @@ export async function createProduct(data: {
     body: form,
   })
   if (!res.ok) {
-    const msg = await res.text()
-    throw new Error(msg || "Failed to create product")
+    throw new Error(await readError(res, "Failed to create product"))
   }
   return res.json() as Promise<Product>
 }
@@ -280,8 +276,7 @@ export async function updateProduct(
     body: form,
   })
   if (!res.ok) {
-    const msg = await res.text()
-    throw new Error(msg || "Failed to update product")
+    throw new Error(await readError(res, "Failed to update product"))
   }
   return res.json() as Promise<Product>
 }
@@ -294,8 +289,7 @@ export async function deleteProduct(id: number) {
     headers: { Authorization: `Bearer ${tokens.access}` },
   })
   if (!res.ok) {
-    const msg = await res.text()
-    throw new Error(msg || "Failed to delete product")
+    throw new Error(await readError(res, "Failed to delete product"))
   }
   return true
 }
@@ -311,13 +305,21 @@ export type OrderItem = {
   subtotal: string
 }
 
+export type OrderStatus = "pending" | "confirmed" | "processing" | "shipped" | "delivered" | "cancelled"
+export type PaymentState = "paid" | "pending" | "failed" | "unpaid"
+
 export type Order = {
   id: number
   order_id: string
-  buyer: number
-  buyer_username: string
-  buyer_email: string
+  buyer: number | null
+  buyer_username: string | null
+  buyer_email: string | null
+  is_guest: boolean
+  customer_name: string
+  customer_email: string
+  customer_phone: string
   status: string
+  payment_status: PaymentState
   total_amount: string
   shipping_address: string
   delivery_location: number | null
@@ -345,34 +347,146 @@ export async function fetchOrders(): Promise<Order[]> {
   return res.json()
 }
 
+/** Turn a DRF error body ({"field": ["msg"]}, {"detail": ".."}, {"error": ".."}) into one readable line. */
+export async function readError(res: Response, fallback: string): Promise<string> {
+  const data = await res.json().catch(() => null)
+  if (!data) return fallback
+  if (typeof data === "string") return data
+  const parts: string[] = []
+  const walk = (value: unknown) => {
+    if (typeof value === "string") parts.push(value)
+    else if (Array.isArray(value)) value.forEach(walk)
+    else if (value && typeof value === "object") Object.values(value).forEach(walk)
+  }
+  walk(data)
+  return parts.join(" ") || fallback
+}
+
+export type CreatedOrder = Order & { access_token: string }
+
 export async function createOrder(data: {
   items: Array<{ product_id: number; quantity: number }>
   location_id?: number | null
   detailed_address?: string
   notes?: string
-}): Promise<Order> {
+  customer_name?: string
+  customer_email?: string
+  customer_phone?: string
+}): Promise<CreatedOrder> {
+  // Works signed in or as a guest: fetchWithAuth only adds a token if there is one.
   const res = await fetchWithAuth(`${API_BASE}/api/orders/orders/`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
   })
-  if (!res.ok) {
-    const errorData = await res.json().catch(() => ({ detail: "Failed to create order" }))
-    throw new Error(errorData.detail || JSON.stringify(errorData))
-  }
+  if (!res.ok) throw new Error(await readError(res, "We couldn't place your order."))
   return res.json()
-}export async function updateOrderStatus(orderId: number, status: string): Promise<Order> {
+}
+
+export async function updateOrderStatus(orderId: number, status: string): Promise<Order> {
   const res = await fetchWithAuth(`${API_BASE}/api/orders/orders/${orderId}/update_status/`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ status }),
   })
-  if (!res.ok) {
-    const msg = await res.text()
-    throw new Error(msg || "Failed to update order status")
-  }
+  if (!res.ok) throw new Error(await readError(res, "Failed to update order status"))
   return res.json()
 }
+
+export type TrackedOrder = Pick<
+  Order,
+  | "id"
+  | "order_id"
+  | "customer_name"
+  | "status"
+  | "payment_status"
+  | "total_amount"
+  | "delivery_fee"
+  | "delivery_location_name"
+  | "delivery_location_state"
+  | "items"
+  | "created_at"
+  | "updated_at"
+>
+
+export async function trackOrder(params: { orderId: string; token?: string; contact?: string }): Promise<TrackedOrder> {
+  const qs = new URLSearchParams({ order_id: params.orderId.trim() })
+  if (params.token) qs.set("token", params.token)
+  if (params.contact) qs.set("contact", params.contact.trim())
+  const res = await fetch(`${API_BASE}/api/orders/orders/track/?${qs}`, { cache: "no-store" })
+  if (res.status === 429) throw new Error("Too many attempts. Please wait a minute and try again.")
+  if (!res.ok) throw new Error(await readError(res, "We couldn't find that order."))
+  return res.json()
+}
+
+// ---- Admin -------------------------------------------------------------
+
+export type AdminOrderFilters = { status?: string; payment?: string; customer?: string; q?: string }
+
+export async function fetchAdminOrders(filters: AdminOrderFilters = {}): Promise<Order[]> {
+  const qs = new URLSearchParams()
+  Object.entries(filters).forEach(([k, v]) => v && v !== "all" && qs.set(k, v))
+  const res = await fetchWithAuth(`${API_BASE}/api/orders/orders/?${qs}`, { cache: "no-store" })
+  if (!res.ok) throw new Error(await readError(res, "Failed to load orders"))
+  return res.json()
+}
+
+export type AdminStats = {
+  revenue_total: number
+  revenue_30d: number
+  orders_total: number
+  orders_today: number
+  awaiting_payment: number
+  to_fulfil: number
+  out_for_delivery: number
+  by_status: Record<OrderStatus, number>
+  guest_orders: number
+  account_orders: number
+  products_total: number
+  low_stock_threshold: number
+  low_stock: Array<{ id: number; name: string; quantity: number; category: string | null }>
+  daily: Array<{ date: string; orders: number; revenue: number }>
+}
+
+export async function fetchAdminStats(): Promise<AdminStats> {
+  const res = await fetchWithAuth(`${API_BASE}/api/orders/orders/stats/`, { cache: "no-store" })
+  if (!res.ok) throw new Error(await readError(res, "Failed to load dashboard"))
+  return res.json()
+}
+
+async function adminWrite<T>(path: string, method: string, body?: unknown): Promise<T> {
+  const res = await fetchWithAuth(`${API_BASE}${path}`, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  if (!res.ok) throw new Error(await readError(res, "Something went wrong"))
+  return (res.status === 204 ? undefined : await res.json()) as T
+}
+
+export async function fetchAllStates(): Promise<State[]> {
+  const res = await fetchWithAuth(`${API_BASE}/api/orders/states/?all=1`, { cache: "no-store" })
+  if (!res.ok) throw new Error("Failed to load states")
+  return res.json()
+}
+export const createState = (data: { name: string; code?: string; is_active?: boolean }) =>
+  adminWrite<State>("/api/orders/states/", "POST", data)
+export const updateState = (id: number, data: Partial<{ name: string; code: string; is_active: boolean }>) =>
+  adminWrite<State>(`/api/orders/states/${id}/`, "PATCH", data)
+export const deleteState = (id: number) => adminWrite<void>(`/api/orders/states/${id}/`, "DELETE")
+
+export async function fetchAllLocations(): Promise<Location[]> {
+  const res = await fetchWithAuth(`${API_BASE}/api/orders/locations/?all=1`, { cache: "no-store" })
+  if (!res.ok) throw new Error("Failed to load delivery areas")
+  return res.json()
+}
+export const createLocation = (data: { state_id: number; name: string; delivery_fee: string; is_active?: boolean }) =>
+  adminWrite<Location>("/api/orders/locations/", "POST", data)
+export const updateLocation = (
+  id: number,
+  data: Partial<{ state_id: number; name: string; delivery_fee: string; is_active: boolean }>
+) => adminWrite<Location>(`/api/orders/locations/${id}/`, "PATCH", data)
+export const deleteLocation = (id: number) => adminWrite<void>(`/api/orders/locations/${id}/`, "DELETE")
 
 // States and Locations
 export type State = {
@@ -442,8 +556,10 @@ export type Payment = {
 
 export async function initiatePayment(data: {
   order_id: number
-  customer_email: string
-  customer_name: string
+  /** From checkout; lets a guest pay without signing in. */
+  access_token?: string
+  customer_email?: string
+  customer_name?: string
   customer_phone?: string
   payment_method?: string
 }): Promise<{ payment_id: number; payment_link: string; tx_ref: string }> {
@@ -452,10 +568,7 @@ export async function initiatePayment(data: {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
   })
-  if (!res.ok) {
-    const errorData = await res.json().catch(() => ({ error: "Failed to initiate payment" }))
-    throw new Error(errorData.error || errorData.detail || JSON.stringify(errorData))
-  }
+  if (!res.ok) throw new Error(await readError(res, "We couldn't start the payment."))
   return res.json()
 }
 

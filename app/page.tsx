@@ -1,402 +1,324 @@
 "use client"
 
-import Image from "next/image"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
 import {
   ArrowRight,
-  BarChart3,
-  Droplets,
-  Leaf,
+  BadgeCheck,
+  HandCoins,
+  PackageCheck,
+  Search,
   ShieldCheck,
   ShoppingBasket,
   Sprout,
   Truck,
 } from "lucide-react"
 
+import { FullLogo } from "@/components/brand"
+import { ProductCard, ProductCardSkeleton, ProductImage } from "@/components/product-card"
 import { Button } from "@/components/ui/button"
-import { useCart } from "@/components/cart-context"
+import { fetchCategories, fetchProducts, type Category, type Product } from "@/lib/auth"
 import { formatNaira } from "@/lib/currency"
-import { fetchProducts, type Product } from "@/lib/auth"
-import { toast } from "sonner"
 
-const proofPoints = [
+const promises = [
   {
-    title: "Farmer-first sourcing",
-    description: "Work directly with regional growers and co-ops for fresher, fairly priced produce.",
-    icon: Leaf,
+    title: "Straight from the source",
+    description: "We buy directly from farmers and co-operatives, so produce reaches you fresher and without the middlemen mark-up.",
+    icon: Sprout,
   },
   {
-    title: "Cold-chain & QA",
-    description: "Temperature-monitored pickups, sealed crates, and moisture control on every shipment.",
+    title: "Checked before it ships",
+    description: "Every batch is inspected, cleaned and packed with care. If it isn't good enough for our table, it isn't sent to yours.",
     icon: ShieldCheck,
   },
   {
-    title: "Reliable fulfillment",
-    description: "48–72 hour delivery windows with live tracking and proactive schedule updates.",
-    icon: Truck,
+    title: "Fair, upfront pricing",
+    description: "The price you see is the price you pay for the goods. Delivery is shown clearly at checkout, before you commit.",
+    icon: HandCoins,
   },
 ]
 
-const workflow = [
+const steps = [
   {
-    title: "Browse live inventory",
-    description: "View freshness notes, farm origin, and verified grading before you buy.",
-    icon: BarChart3,
-  },
-  {
-    title: "Place & reserve",
-    description: "Lock in your quantities with instant confirmations and delivery slots.",
+    title: "Pick your produce",
+    description: "Browse what's in stock today, with live quantities and clear prices.",
     icon: ShoppingBasket,
   },
   {
-    title: "Deliver cold & fresh",
-    description: "We co-ordinate pickup, cooling, and doorstep delivery that keeps produce crisp.",
-    icon: Droplets,
+    title: "Choose where it goes",
+    description: "Select your state and area. You'll see the delivery fee before you pay.",
+    icon: Truck,
+  },
+  {
+    title: "Pay safely, relax",
+    description: "Checkout securely with Flutterwave and follow your order from your account.",
+    icon: PackageCheck,
   },
 ]
 
 export default function Home() {
-  const { addItem, state } = useCart()
+  const router = useRouter()
   const [featured, setFeatured] = useState<Product[]>([])
+  const [categories, setCategories] = useState<Category[]>([])
   const [loading, setLoading] = useState(true)
-  const itemCount = state.items.length
+  const [query, setQuery] = useState("")
 
   useEffect(() => {
-    const load = async () => {
-      try {
-        const data = await fetchProducts()
-        setFeatured(Array.isArray(data) ? data.slice(0, 4) : [])
-      } catch {
-        setFeatured([])
-      } finally {
-        setLoading(false)
-      }
-    }
-    load()
+    fetchProducts()
+      .then((data) => setFeatured(Array.isArray(data) ? data.slice(0, 8) : []))
+      .catch(() => setFeatured([]))
+      .finally(() => setLoading(false))
+    fetchCategories()
+      .then((data) => setCategories(Array.isArray(data) ? data : []))
+      .catch(() => setCategories([]))
   }, [])
 
+  const search = (e: React.FormEvent) => {
+    e.preventDefault()
+    const q = query.trim()
+    router.push(q ? `/products?q=${encodeURIComponent(q)}` : "/products")
+  }
+
   return (
-    <div className="relative min-h-screen bg-gradient-to-b from-lime-50 via-white to-amber-50 text-foreground">
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute -left-10 top-10 h-56 w-56 rounded-full bg-lime-200/60 blur-3xl" />
-        <div className="absolute bottom-10 right-0 h-64 w-64 rounded-full bg-amber-200/70 blur-3xl" />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(74,222,128,0.08),_transparent_45%)]" />
-      </div>
+    <main>
+      {/* ---------- Hero ---------- */}
+      <section className="relative overflow-hidden">
+        <div className="pointer-events-none absolute -right-40 -top-40 size-[520px] rounded-full bg-harvest-100 blur-3xl" />
+        <div className="pointer-events-none absolute -left-32 top-40 size-[380px] rounded-full bg-brand-100/70 blur-3xl" />
 
-      <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-8">
-        <div className="flex items-center gap-2 text-lg font-semibold tracking-tight">
-          <span className="flex size-9 items-center justify-center rounded-xl bg-lime-100 text-lime-700 ring-1 ring-lime-200">
-            <Sprout className="size-4" />
-          </span>
-          Jhytermax
-        </div>
-        <nav className="hidden items-center gap-6 text-sm font-medium text-muted-foreground md:flex">
-          <Link href="/products" className="hover:text-foreground">
-            Products
-          </Link>
-          <Link href="/buyer" className="hover:text-foreground">
-            Dashboard
-          </Link>
-          <Link href="#" className="hover:text-foreground">
-            For farmers
-          </Link>
-          <Link href="#" className="hover:text-foreground">
-            Logistics
-          </Link>
-        </nav>
-        <div className="flex items-center gap-3">
-          <div className="relative">
-            <Link href="/cart" className="relative flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-sm font-medium text-foreground ring-1 ring-slate-100 transition hover:bg-slate-50">
-              <ShoppingBasket className="size-4" />
-              Cart
-              {itemCount > 0 && (
-                <span className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-lime-600 text-xs font-bold text-white">
-                  {itemCount > 99 ? "99+" : itemCount}
-                </span>
-              )}
-            </Link>
-          </div>
-          <Button variant="ghost" size="sm" asChild>
-            <Link href="/products">View catalog</Link>
-          </Button>
-          <Button size="sm" asChild>
-            <Link href="/products">
-              Start ordering
-              <ArrowRight className="size-4" />
-            </Link>
-          </Button>
-        </div>
-      </header>
+        <div className="relative mx-auto grid max-w-6xl items-center gap-14 px-5 pb-20 pt-10 sm:px-6 lg:grid-cols-[1.1fr_0.9fr] lg:pt-16">
+          <div className="animate-in fade-in slide-in-from-bottom-4 duration-700">
+            <p className="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-white/70 px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-brand-700">
+              <span className="size-1.5 rounded-full bg-brand-500" />
+              Farm-fresh · Delivered across Nigeria
+            </p>
 
-      <main className="mx-auto max-w-6xl space-y-20 px-6 pb-24">
-        <section className="grid items-center gap-10 lg:grid-cols-[1.05fr_0.95fr]">
-          <div className="space-y-8">
-            <div className="inline-flex items-center gap-2 rounded-full bg-white/80 px-4 py-2 text-sm font-medium text-lime-800 ring-1 ring-lime-200">
-              <span className="flex size-6 items-center justify-center rounded-full bg-lime-100 text-lime-700 ring-1 ring-lime-200">
-                <Leaf className="size-3.5" />
+            <h1 className="mt-6 font-display text-[2.75rem] font-semibold leading-[1.05] text-brand-950 sm:text-6xl lg:text-[4.25rem]">
+              Fresh from the farm.{" "}
+              <span className="relative italic text-brand-700 sm:whitespace-nowrap">
+                Straight to your door.
+                <svg aria-hidden viewBox="0 0 300 12" className="absolute -bottom-2 left-0 h-3 w-full text-harvest-500" preserveAspectRatio="none">
+                  <path d="M2 9c60-6 140-8 296-4" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+                </svg>
               </span>
-              Fresh produce from verified growers
-            </div>
-            <div className="space-y-5">
-              <h1 className="text-4xl font-semibold leading-tight text-foreground sm:text-5xl">
-                Source farm-fresh produce with cold-chain delivery and clear traceability.
-          </h1>
-              <p className="max-w-2xl text-lg text-muted-foreground">
-                Jhytermax connects you directly to regional farms, so you get consistent quality, fair pricing, and reliable fulfillment for every order.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <Button size="lg" asChild>
-                <Link href="/products">
-                  Shop produce
-                  <ArrowRight className="size-4" />
-                </Link>
+            </h1>
+
+            <p className="mt-7 max-w-xl text-lg leading-relaxed text-foreground/70">
+              Rice, grains, tubers and fresh produce from farmers we know by name. Better quality, fairer prices, and
+              no running around the market.
+            </p>
+
+            <form onSubmit={search} className="mt-8 flex max-w-lg items-center gap-2 rounded-full border border-border bg-white p-1.5 pl-5 shadow-[0_10px_30px_-15px_rgba(20,60,40,0.35)] focus-within:border-brand-500" role="search">
+              <Search className="size-5 shrink-0 text-muted-foreground" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="What are you shopping for today?"
+                aria-label="Search products"
+                className="h-11 w-full min-w-0 bg-transparent text-base outline-none placeholder:text-muted-foreground/70"
+              />
+              <Button type="submit" className="h-11 shrink-0 rounded-full px-5 sm:px-6">
+                Search
               </Button>
-              <Button size="lg" variant="outline">
-                Talk to supply team
-              </Button>
-              <span className="text-sm text-muted-foreground">
-                Trusted by wholesalers, grocers, and cloud kitchens.
-              </span>
-            </div>
-            <div className="grid max-w-2xl grid-cols-2 gap-4 rounded-2xl bg-white/80 p-4 ring-1 ring-black/5 backdrop-blur">
-              {[
-                { label: "Partner farms", value: "120+" },
-                { label: "Avg. freshness", value: "<48h" },
-                { label: "Delivery regions", value: "22" },
-                { label: "Avg. savings", value: "15%" },
-              ].map((item) => (
-                <div
-                  key={item.label}
-                  className="rounded-xl border border-lime-100 bg-lime-50/60 px-4 py-3 text-sm text-lime-900"
-                >
-                  <p className="text-xs uppercase tracking-wide text-lime-700/90">
-                    {item.label}
-                  </p>
-                  <p className="text-2xl font-semibold">{item.value}</p>
-                </div>
-              ))}
+            </form>
+
+            <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm text-foreground/70">
+              <span className="inline-flex items-center gap-2"><BadgeCheck className="size-4 text-brand-600" /> Quality-checked</span>
+              <span className="inline-flex items-center gap-2"><ShieldCheck className="size-4 text-brand-600" /> Secure payments</span>
+              <span className="inline-flex items-center gap-2"><Truck className="size-4 text-brand-600" /> Doorstep delivery</span>
             </div>
           </div>
 
-          <div className="relative">
-            <div className="absolute -left-10 top-6 h-24 w-24 rounded-full bg-lime-200/50 blur-2xl" />
-            <div className="absolute -right-4 -top-8 h-28 w-28 rounded-full bg-amber-200/60 blur-2xl" />
-            <div className="relative rounded-3xl bg-white/80 p-6 shadow-xl ring-1 ring-black/5 backdrop-blur">
-              <div className="flex items-center justify-between rounded-2xl border border-lime-100 bg-lime-50/60 px-4 py-3 text-lime-900">
-                <div className="flex items-center gap-3">
-                  <span className="flex size-10 items-center justify-center rounded-xl bg-white text-lime-700 ring-1 ring-lime-100">
-                    <Sprout className="size-5" />
-                  </span>
-                  <div>
-                    <p className="text-xs uppercase tracking-wide text-lime-700/80">Supply route</p>
-                    <p className="text-base font-semibold">Field → Packhouse → You</p>
-                  </div>
-                </div>
-                <span className="rounded-full bg-white px-3 py-1 text-xs font-medium text-lime-700 ring-1 ring-lime-100">
-                  Chilled
-                </span>
-              </div>
-              <div className="mt-6 space-y-3">
-              {(loading ? [] : (Array.isArray(featured) ? featured.slice(0, 3) : [])).map((item) => (
-                  <div
-                  key={item.id}
-                    className="rounded-2xl border border-slate-100 bg-white px-4 py-3 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-                  >
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <p className="text-sm font-semibold text-foreground">{item.name}</p>
-                      <p className="text-xs text-muted-foreground">Qty: {item.quantity}</p>
-                      </div>
-                      <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700 ring-1 ring-amber-100">
-                      {item.category?.name || 'General'}
-                      </span>
-                    </div>
-                    <div className="mt-2 flex items-center justify-between text-sm text-muted-foreground">
-                    <p>{item.description}</p>
-                    <span className="font-semibold text-foreground">{formatNaira(Number(item.price))}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div className="mt-6 flex items-center justify-between rounded-2xl bg-slate-900 px-5 py-4 text-slate-50 shadow-lg">
+          {/* Today's market board, built from live stock */}
+          <div className="relative hidden lg:block animate-in fade-in slide-in-from-bottom-6 duration-1000">
+            <div className="absolute -inset-4 rotate-2 rounded-[2.25rem] bg-brand-800" aria-hidden />
+            <div className="relative rounded-[2rem] bg-white p-6 shadow-2xl ring-1 ring-black/5">
+              <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-semibold">Quality & moisture checks</p>
-                  <p className="text-xs text-slate-200/80">
-                    Each lot is graded, sealed, and logged before dispatch.
-          </p>
-        </div>
-                <ShieldCheck className="size-8 text-emerald-200" />
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="space-y-8">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <p className="text-sm font-semibold text-lime-700">Why partners choose us</p>
-              <h2 className="text-2xl font-semibold">Consistent supply, transparent sourcing.</h2>
-            </div>
-            <Button variant="outline" size="sm" asChild>
-              <Link href="/products">
-                View full catalog
-                <ArrowRight className="size-4" />
-              </Link>
-            </Button>
-          </div>
-          <div className="grid gap-6 md:grid-cols-3">
-            {proofPoints.map((item) => {
-              const Icon = item.icon
-              return (
-                <div
-                  key={item.title}
-                  className="group rounded-2xl border border-lime-100 bg-white/80 p-6 shadow-sm ring-1 ring-black/5 transition hover:-translate-y-1 hover:shadow-md"
-                >
-                  <span className="flex size-10 items-center justify-center rounded-xl bg-lime-50 text-lime-700 ring-1 ring-lime-100 transition group-hover:scale-105">
-                    <Icon className="size-5" />
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-harvest-700">Today’s market</p>
+                  <p className="mt-1 font-display text-2xl font-semibold text-brand-950">Fresh in stock</p>
+                </div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">
+                  <span className="relative flex size-2">
+                    <span className="absolute inline-flex size-full animate-ping rounded-full bg-brand-500 opacity-60" />
+                    <span className="relative inline-flex size-2 rounded-full bg-brand-500" />
                   </span>
-                  <h3 className="mt-4 text-lg font-semibold text-foreground">{item.title}</h3>
-                  <p className="mt-2 text-sm text-muted-foreground">{item.description}</p>
-                </div>
-              )
-            })}
-          </div>
-        </section>
-
-        <section className="space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <p className="text-sm font-semibold text-lime-700">Featured this week</p>
-              <h2 className="text-2xl font-semibold">Ready-to-ship produce lots</h2>
-            </div>
-            <div className="flex gap-2">
-              <Button variant="ghost" size="sm" asChild>
-                <Link href="/products">See all products</Link>
-              </Button>
-              <Button size="sm" asChild>
-                <Link href="/products">
-                  View catalog
-                  <ArrowRight className="size-4" />
-                </Link>
-              </Button>
-            </div>
-          </div>
-          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-            {(loading ? [] : (Array.isArray(featured) ? featured : [])).map((item, idx) => (
-              <div
-                key={item.id}
-                className="flex h-full flex-col overflow-hidden rounded-2xl border border-slate-100 bg-white/90 shadow-sm ring-1 ring-black/5 transition hover:-translate-y-1 hover:shadow-md"
-              >
-                <Link
-                  href={`/products/${item.id}`}
-                  className="relative block aspect-[4/3] w-full overflow-hidden bg-lime-50"
-          >
-            <Image
-                    src={item.image}
-                    alt={item.name}
-                    fill
-                    sizes="(max-width: 768px) 100vw, 350px"
-                    className="object-cover transition duration-300 hover:scale-105"
-                    priority={idx === 0}
-                  />
-                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/20 via-black/5 to-transparent" />
-                  {item.category ? (
-                    <span className="absolute left-4 top-4 inline-flex items-center gap-2 rounded-full bg-white/85 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-white/60">
-                      {item.category.name}
-                    </span>
-                  ) : null}
-                </Link>
-                <div className="flex flex-1 flex-col px-5 pb-5 pt-4">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <Link
-                        href={`/products/${item.id}`}
-                        className="text-sm font-semibold text-foreground hover:underline"
-                      >
-                        {item.name}
-                      </Link>
-                      <p className="text-xs text-muted-foreground">{item.category?.name ?? "Uncategorized"}</p>
-                    </div>
-                    <span className="rounded-full bg-lime-50 px-3 py-1 text-xs font-medium text-lime-800 ring-1 ring-lime-100">
-                      Fresh
-                    </span>
-                  </div>
-                  <p className="mt-3 flex-1 text-sm text-muted-foreground">{item.description}</p>
-                  <div className="mt-4 flex items-center justify-between">
-                    <p className="text-lg font-semibold text-foreground">
-                      {formatNaira(Number(item.price))}
-                    </p>
-                    <Button
-                      size="sm"
-                      className="gap-2"
-                      onClick={() => {
-                        addItem({
-                          id: String(item.id),
-                          name: item.name,
-                          price: Number(item.price),
-                          metric: item.category?.name ?? "Uncategorized",
-                          image: item.image,
-                          note: item.category?.name,
-                        })
-                        toast.success("Added to cart", {
-                          description: `${item.name} added to your cart`,
-                        })
-                      }}
-                    >
-                      <ShoppingBasket className="size-4" />
-                      Add to cart
-                    </Button>
-                  </div>
-                </div>
+                  Live
+                </span>
               </div>
+
+              <ul className="mt-5 divide-y divide-border">
+                {loading
+                  ? Array.from({ length: 4 }).map((_, i) => (
+                      <li key={i} className="flex items-center gap-4 py-3.5">
+                        <div className="size-12 animate-pulse rounded-xl bg-muted" />
+                        <div className="h-4 flex-1 animate-pulse rounded bg-muted" />
+                      </li>
+                    ))
+                  : featured.slice(0, 4).map((p) => (
+                      <li key={p.id}>
+                        <Link href={`/products/${p.id}`} className="group flex items-center gap-4 py-3.5">
+                          <span className="relative size-12 shrink-0 overflow-hidden rounded-xl bg-brand-50">
+                            <ProductImage src={p.image} alt="" sizes="48px" />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate font-semibold capitalize text-foreground group-hover:text-brand-700">{p.name}</span>
+                            <span className="block text-xs capitalize text-muted-foreground">
+                              {p.category?.name ?? "General"} · {p.quantity} available
+                            </span>
+                          </span>
+                          <span className="font-semibold tabular-nums text-brand-900">{formatNaira(Number(p.price))}</span>
+                        </Link>
+                      </li>
+                    ))}
+                {!loading && featured.length === 0 ? (
+                  <li className="py-8 text-center text-sm text-muted-foreground">Fresh stock is being added. Check back soon.</li>
+                ) : null}
+              </ul>
+
+              <Link
+                href="/products"
+                className="mt-4 flex items-center justify-between rounded-2xl bg-brand-900 px-5 py-4 text-cream transition hover:bg-brand-950"
+              >
+                <span>
+                  <span className="block text-sm font-semibold">See the full market</span>
+                  <span className="block text-xs text-cream/65">Prices update as stock changes</span>
+                </span>
+                <ArrowRight className="size-5 text-harvest-300" />
+              </Link>
+            </div>
+            <div className="absolute -bottom-6 -left-8 flex items-center gap-3 rounded-2xl bg-harvest-300 px-4 py-3 text-brand-950 shadow-xl">
+              <Sprout className="size-5" />
+              <p className="text-sm font-semibold">Sourced straight from farmers</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ---------- Categories ---------- */}
+      {categories.length > 0 ? (
+        <section className="mx-auto max-w-6xl px-5 sm:px-6">
+          <div className="flex items-center gap-3 overflow-x-auto pb-2 scrollbar-none">
+            <span className="shrink-0 text-sm font-medium text-muted-foreground">Shop by category</span>
+            {categories.map((c) => (
+              <Link
+                key={c.id}
+                href={`/products?category=${encodeURIComponent(c.slug)}`}
+                className="shrink-0 rounded-full border border-border bg-white px-4 py-2 text-sm font-medium capitalize text-foreground/80 transition hover:border-brand-500 hover:bg-brand-50 hover:text-brand-900"
+              >
+                {c.name}
+              </Link>
             ))}
           </div>
         </section>
+      ) : null}
 
-        <section className="rounded-3xl bg-slate-900 px-8 py-10 text-slate-50 shadow-xl">
-          <div className="flex flex-col gap-10 lg:flex-row lg:items-center lg:justify-between">
-            <div className="max-w-2xl space-y-3">
-              <p className="text-sm font-semibold text-emerald-200">How it works</p>
-              <h2 className="text-3xl font-semibold leading-tight">From farm to cart in three simple steps.</h2>
-              <p className="text-base text-slate-200/80">
-                We orchestrate sourcing, grading, cold-chain logistics, and delivery so you can focus on running your business.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-3">
-              <Button asChild>
-                <Link href="/products">Start ordering</Link>
-              </Button>
-              <Button variant="outline" className="border-slate-700 text-slate-50 hover:bg-slate-800">
-                Download brochure
-              </Button>
-            </div>
+      {/* ---------- Featured ---------- */}
+      <section className="mx-auto mt-16 max-w-6xl px-5 sm:px-6">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-sm font-semibold uppercase tracking-[0.14em] text-harvest-700">In season now</p>
+            <h2 className="mt-2 font-display text-3xl font-semibold text-brand-950 sm:text-4xl">Fresh picks for your basket</h2>
           </div>
-          <div className="mt-8 grid gap-4 md:grid-cols-3">
-            {workflow.map((item, index) => {
-              const Icon = item.icon
-              return (
-                <div
-                  key={item.title}
-                  className="rounded-2xl border border-slate-800 bg-slate-800/60 p-5 shadow-inner"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="flex size-9 items-center justify-center rounded-xl bg-emerald-300/10 text-emerald-200 ring-1 ring-emerald-200/30">
-                      <Icon className="size-4" />
-                    </span>
-                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-200">
-                      Step {index + 1}
-                    </p>
-                  </div>
-                  <h3 className="mt-3 text-lg font-semibold text-white">{item.title}</h3>
-                  <p className="mt-2 text-sm text-slate-200/80">{item.description}</p>
-                </div>
-              )
-            })}
+          <Link href="/products" className="group inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 hover:text-brand-900">
+            See everything in stock
+            <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+          </Link>
         </div>
-        </section>
-      </main>
-    </div>
+
+        <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {loading
+            ? Array.from({ length: 4 }).map((_, i) => <ProductCardSkeleton key={i} />)
+            : featured.map((p, i) => <ProductCard key={p.id} product={p} priority={i === 0} />)}
+        </div>
+
+        {!loading && featured.length === 0 ? (
+          <div className="mt-8 rounded-2xl border border-dashed border-brand-200 bg-white/60 p-10 text-center">
+            <p className="font-display text-xl font-semibold text-brand-900">Fresh stock is on its way</p>
+            <p className="mt-2 text-sm text-muted-foreground">We’re restocking right now. Check back shortly.</p>
+          </div>
+        ) : null}
+      </section>
+
+      {/* ---------- Why us ---------- */}
+      <section id="why-jhaytermax" className="mx-auto mt-28 max-w-6xl scroll-mt-24 px-5 sm:px-6">
+        <div className="max-w-2xl">
+          <p className="text-sm font-semibold uppercase tracking-[0.14em] text-harvest-700">Why Jhaytermax</p>
+          <h2 className="mt-2 font-display text-3xl font-semibold text-brand-950 sm:text-4xl">
+            Good food shouldn’t be a gamble.
+          </h2>
+          <p className="mt-4 text-lg text-foreground/70">
+            We do the sourcing, checking and logistics, so every order arrives the way it should.
+          </p>
+        </div>
+        <div className="mt-10 grid gap-5 md:grid-cols-3">
+          {promises.map(({ title, description, icon: Icon }) => (
+            <div key={title} className="rounded-2xl border border-border/70 bg-white p-7 transition hover:border-brand-200">
+              <span className="flex size-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-700">
+                <Icon className="size-6" />
+              </span>
+              <h3 className="mt-5 font-display text-xl font-semibold text-foreground">{title}</h3>
+              <p className="mt-2 leading-relaxed text-muted-foreground">{description}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* ---------- How it works ---------- */}
+      <section id="how-it-works" className="mx-auto mt-28 max-w-6xl scroll-mt-24 px-5 sm:px-6">
+        <div className="relative overflow-hidden rounded-[2rem] bg-brand-900 px-6 py-14 text-cream sm:px-12">
+          <div className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full bg-brand-700/60 blur-3xl" />
+          <div className="relative grid gap-12 lg:grid-cols-[0.8fr_1.2fr]">
+            <div>
+              <p className="text-sm font-semibold uppercase tracking-[0.14em] text-harvest-300">How it works</p>
+              <h2 className="mt-3 font-display text-3xl font-semibold leading-tight sm:text-4xl">
+                Three steps from our farms to your kitchen.
+              </h2>
+              <p className="mt-4 text-cream/70">No haggling, no guesswork. Just good produce, delivered.</p>
+              <Button asChild size="lg" className="mt-8 rounded-full bg-harvest-300 px-7 text-brand-950 hover:bg-harvest-500">
+                <Link href="/products">
+                  Start shopping
+                  <ArrowRight className="size-4" />
+                </Link>
+              </Button>
+            </div>
+            <ol className="grid gap-4">
+              {steps.map(({ title, description, icon: Icon }, i) => (
+                <li key={title} className="flex gap-5 rounded-2xl border border-white/10 bg-white/5 p-5 backdrop-blur">
+                  <span className="font-display text-4xl font-semibold leading-none text-harvest-300/90">0{i + 1}</span>
+                  <div>
+                    <h3 className="flex items-center gap-2 text-lg font-semibold">
+                      <Icon className="size-4 text-harvest-300" />
+                      {title}
+                    </h3>
+                    <p className="mt-1 text-sm leading-relaxed text-cream/70">{description}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      {/* ---------- Closing CTA ---------- */}
+      <section className="mx-auto mt-28 max-w-3xl px-5 text-center sm:px-6">
+        <FullLogo className="mx-auto mb-8 w-44 sm:w-52" />
+        <h2 className="font-display text-3xl font-semibold text-brand-950 sm:text-4xl">
+          Stock your kitchen the easy way.
+        </h2>
+        <p className="mx-auto mt-4 max-w-xl text-lg text-foreground/70">
+          Create a free account to check out faster and follow every order from payment to delivery.
+        </p>
+        <div className="mt-8 flex flex-wrap justify-center gap-3">
+          <Button asChild size="lg" className="rounded-full px-7">
+            <Link href="/signup">Create free account</Link>
+          </Button>
+          <Button asChild size="lg" variant="outline" className="rounded-full px-7">
+            <Link href="/products">Browse first</Link>
+          </Button>
+        </div>
+      </section>
+    </main>
   )
 }
