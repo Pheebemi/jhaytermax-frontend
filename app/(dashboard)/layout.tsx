@@ -48,6 +48,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const portalLabel = isAdmin ? "Admin Portal" : "Buyer Portal"
   const [open, setOpen] = useState(false)
 
+  // The staff sign-in page sits outside the guarded admin shell.
+  if (pathname === "/admin/login") return <>{children}</>
   if (isAdmin) return <AdminShell>{children}</AdminShell>
 
   const MobileNav = () => (

@@ -40,16 +40,18 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false)
 
   useEffect(() => {
+    const toLogin = (reason?: string) =>
+      router.replace(`/admin/login?next=${encodeURIComponent(pathname)}${reason ? `&reason=${reason}` : ""}`)
     if (!getTokens()) {
-      router.replace(`/login?next=${encodeURIComponent(pathname)}`)
+      toLogin()
       return
     }
     ensureProfileWithRefresh()
       .then((profile) => {
-        if (!isAdminProfile(profile)) router.replace("/")
+        if (!isAdminProfile(profile)) toLogin("not-admin")
         else setMe(profile)
       })
-      .catch(() => router.replace(`/login?next=${encodeURIComponent(pathname)}`))
+      .catch(() => toLogin("expired"))
     // Only on first load; navigation between admin pages keeps the session.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -95,7 +97,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           View store
         </Link>
         <button
-          onClick={() => logoutAndRedirect(router, "/login")}
+          onClick={() => logoutAndRedirect(router, "/admin/login?reason=signed-out")}
           className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-cream/65 hover:bg-white/6 hover:text-cream"
         >
           <LogOut className="size-4" />
