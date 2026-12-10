@@ -33,7 +33,7 @@ export function SiteFooter() {
     <footer className="mt-24 bg-brand-950 text-cream/80">
       <div className="mx-auto grid max-w-6xl gap-12 px-5 py-16 sm:px-6 md:grid-cols-[1.4fr_repeat(3,1fr)]">
         <div className="max-w-xs space-y-4">
-          <BrandMark inverted />
+          <BrandMark inverted size="lg" priority={false} />
           <p className="text-sm leading-relaxed text-cream/65">
             Good food, honestly sourced. We bring the harvest from trusted farms to your kitchen, shop or
             business, with fair prices and careful handling.
@@ -56,7 +56,7 @@ export function SiteFooter() {
       </div>
       <div className="border-t border-white/10">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-5 py-6 text-xs text-cream/50 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <p>© {new Date().getFullYear()} Jhaytermax Integrated Enterprise. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} Jhaytermax Limited. All rights reserved.</p>
           <p>Payments secured by Flutterwave · Prices in Nigerian Naira (₦)</p>
         </div>
       </div>

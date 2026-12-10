@@ -16,7 +16,7 @@ import {
   X,
 } from "lucide-react"
 
-import { BrandMark } from "@/components/brand"
+import { BrandMark, LogoMark } from "@/components/brand"
 import { ensureProfileWithRefresh, getTokens, logoutAndRedirect, type UserProfile } from "@/lib/auth"
 import { cn } from "@/lib/utils"
 
@@ -58,8 +58,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   if (!me) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-cream">
-        <Loader2 className="size-8 animate-spin text-brand-600" />
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-cream">
+        <LogoMark className="w-16 animate-pulse" />
+        <Loader2 className="size-5 animate-spin text-brand-600" />
       </div>
     )
   }

@@ -9,26 +9,27 @@
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --font-display: var(--font-fraunces), Georgia, serif;
-  /* Jhaytermax brand palette (from the logo):
-     leaf green #498D55, light leaf #73D196, gear olive #333B1B, swoosh gold
-     #F8C43E / #915F04, ribbon red #FF0000, globe blue #0371F2, ink #282828. */
-  --color-brand-50: oklch(0.975 0.022 152);
-  --color-brand-100: oklch(0.945 0.045 153);
-  --color-brand-200: oklch(0.88 0.085 154); /* toward #73D196 */
-  --color-brand-300: oklch(0.787 0.124 154.8); /* #73D196 */
-  --color-brand-500: oklch(0.584 0.11 148); /* #498D55 */
-  --color-brand-600: oklch(0.5 0.105 148); /* buttons: white text passes 4.5:1 */
-  --color-brand-700: oklch(0.44 0.092 146);
-  --color-brand-800: oklch(0.38 0.075 138);
-  --color-brand-900: oklch(0.336 0.052 120.8); /* #333B1B */
-  --color-brand-950: oklch(0.27 0.04 120);
-  --color-harvest-100: oklch(0.955 0.055 88);
-  --color-harvest-300: oklch(0.845 0.154 86.4); /* #F8C43E */
-  --color-harvest-500: oklch(0.76 0.155 80);
-  --color-harvest-700: oklch(0.527 0.111 73); /* #915F04 */
-  --color-ribbon: oklch(0.628 0.258 29.2); /* #FF0000 */
-  --color-globe: oklch(0.575 0.212 258.1); /* #0371F2 */
-  --color-ink: oklch(0.277 0 0); /* #282828 */
+  /* Jhaytermax Limited brand palette (from the JT logo):
+     forest green #063612, gold gradient #F8B533 -> #8A601E, spark green #5ED402. */
+  --color-brand-50: oklch(0.975 0.02 147);
+  --color-brand-100: oklch(0.945 0.04 147);
+  --color-brand-200: oklch(0.88 0.075 147);
+  --color-brand-300: oklch(0.78 0.12 147);
+  --color-brand-500: oklch(0.525 0.123 147.5); /* #2E7D3E accents, chart */
+  --color-brand-600: oklch(0.468 0.115 148.5); /* #1F6B33 buttons: white text 6.5:1 */
+  --color-brand-700: oklch(0.42 0.105 148);
+  --color-brand-800: oklch(0.37 0.095 147.5);
+  --color-brand-900: oklch(0.33 0.085 147.5);
+  --color-brand-950: oklch(0.292 0.079 147.3); /* #063612 logo green */
+  --color-harvest-100: oklch(0.96 0.05 82);
+  --color-harvest-300: oklch(0.815 0.155 78.9); /* #F8B533 */
+  --color-harvest-500: oklch(0.722 0.14 73.8); /* #D9962A */
+  --color-harvest-700: oklch(0.522 0.097 74.3); /* #8A601E */
+  --color-spark: oklch(0.77 0.235 137.4); /* #5ED402 logo dot: tiny accents only */
+  /* Status colours (not brand) */
+  --color-ribbon: oklch(0.58 0.22 27); /* sold out */
+  --color-globe: oklch(0.55 0.19 258); /* confirmed */
+  --color-ink: oklch(0.277 0 0);
   --color-cream: oklch(0.982 0.012 85);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -76,18 +77,18 @@
   --card-foreground: oklch(0.277 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.277 0 0);
-  --primary: oklch(0.5 0.105 148);
+  --primary: oklch(0.468 0.115 148.5);
   --primary-foreground: oklch(0.99 0.005 85);
   --secondary: oklch(0.95 0.03 150);
-  --secondary-foreground: oklch(0.336 0.052 120.8);
+  --secondary-foreground: oklch(0.292 0.079 147.3);
   --muted: oklch(0.955 0.01 85);
-  --muted-foreground: oklch(0.48 0.012 110);
-  --accent: oklch(0.945 0.045 153);
-  --accent-foreground: oklch(0.336 0.052 120.8);
+  --muted-foreground: oklch(0.47 0.015 140);
+  --accent: oklch(0.945 0.04 147);
+  --accent-foreground: oklch(0.292 0.079 147.3);
   --destructive: oklch(0.56 0.23 29);
   --border: oklch(0.9 0.012 90);
   --input: oklch(0.87 0.012 90);
-  --ring: oklch(0.584 0.11 148);
+  --ring: oklch(0.525 0.123 147.5);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);

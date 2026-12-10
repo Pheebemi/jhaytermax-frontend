@@ -8,7 +8,7 @@ import { toast } from "sonner"
 
 import { isAdminProfile } from "@/components/admin/admin-shell"
 import { Field, nextPath } from "@/components/auth-shell"
-import { FullLogo } from "@/components/brand"
+import { BrandPattern, FullLogo } from "@/components/brand"
 import { Button } from "@/components/ui/button"
 import { clearTokens, ensureProfileWithRefresh, getTokens, loginApi, meApi, storeTokens } from "@/lib/auth"
 
@@ -85,13 +85,14 @@ function StaffLogin() {
   }
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-brand-900 px-5 py-12">
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-brand-950 px-5 py-12">
+      <BrandPattern onDark className="opacity-[0.06]" size={460} />
       <div className="pointer-events-none absolute -left-40 -top-40 size-[520px] rounded-full bg-brand-600/40 blur-3xl" aria-hidden />
       <div className="pointer-events-none absolute -bottom-48 -right-32 size-[460px] rounded-full bg-harvest-500/20 blur-3xl" aria-hidden />
 
       <div className="relative w-full max-w-md">
         <div className="rounded-3xl bg-cream p-8 shadow-2xl sm:p-10">
-          <FullLogo className="mx-auto w-36" priority />
+          <FullLogo className="mx-auto w-48" priority />
 
           <div className="mt-6 text-center">
             <p className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-brand-700">

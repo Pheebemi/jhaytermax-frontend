@@ -14,7 +14,7 @@ import { PAYMENT_LABEL, PAYMENT_STYLE, STATUS_LABEL, STATUS_STYLE } from "@/lib/
 import { cn } from "@/lib/utils"
 
 // Brand leaf green; passes the dataviz palette checker (lightness, chroma, contrast on white).
-const BAR_COLOR = "#498D55" // brand leaf green
+const BAR_COLOR = "#2E7D3E" // brand green
 
 const shortDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-NG", { day: "numeric", month: "short" })
 

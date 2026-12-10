@@ -3,7 +3,7 @@
 import { useState, useSyncExternalStore } from "react"
 import { BadgeCheck, Eye, EyeOff, ShieldCheck, Truck } from "lucide-react"
 
-import { BrandMark, FullLogo } from "@/components/brand"
+import { BrandMark, BrandPattern, FullLogo } from "@/components/brand"
 
 /** Where to send someone after they sign in: a safe, same-site ?next= path, else null. */
 export function nextPath(): string | null {
@@ -38,18 +38,9 @@ export function AuthShell({
       <aside className="relative hidden overflow-hidden bg-brand-950 lg:block">
         <div className="absolute -right-32 -top-32 size-[460px] rounded-full bg-brand-700/50 blur-3xl" aria-hidden />
         <div className="absolute -bottom-40 -left-20 size-[420px] rounded-full bg-harvest-500/20 blur-3xl" aria-hidden />
-        <svg aria-hidden className="absolute inset-0 h-full w-full text-white/[0.04]">
-          <defs>
-            <pattern id="rows" width="56" height="56" patternUnits="userSpaceOnUse" patternTransform="rotate(-20)">
-              <path d="M0 28 Q14 18 28 28 T56 28" fill="none" stroke="currentColor" strokeWidth="2" />
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill="url(#rows)" />
-        </svg>
+        <BrandPattern onDark className="opacity-[0.07]" size={460} />
         <div className="relative flex h-full flex-col justify-between p-12 text-cream">
-          <div className="w-fit rounded-3xl bg-cream p-5 shadow-2xl">
-            <FullLogo className="w-44" priority />
-          </div>
+          <FullLogo onDark className="w-56" priority />
           <div className="max-w-md">
             <p className="font-display text-4xl font-semibold leading-tight">
               “Good food, honestly sourced, and delivered with care.”

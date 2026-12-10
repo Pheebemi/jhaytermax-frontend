@@ -15,7 +15,7 @@ import {
   Truck,
 } from "lucide-react"
 
-import { FullLogo } from "@/components/brand"
+import { BrandPattern, FullLogo } from "@/components/brand"
 import { ProductCard, ProductCardSkeleton, ProductImage } from "@/components/product-card"
 import { Button } from "@/components/ui/button"
 import { fetchCategories, fetchProducts, type Category, type Product } from "@/lib/auth"
@@ -86,6 +86,7 @@ export default function Home() {
       <section className="relative overflow-hidden">
         <div className="pointer-events-none absolute -right-40 -top-40 size-[520px] rounded-full bg-harvest-100 blur-3xl" />
         <div className="pointer-events-none absolute -left-32 top-40 size-[380px] rounded-full bg-brand-100/70 blur-3xl" />
+        <BrandPattern className="opacity-[0.045] [mask-image:linear-gradient(to_bottom,black,transparent_85%)]" size={480} />
 
         <div className="relative mx-auto grid max-w-6xl items-center gap-14 px-5 pb-20 pt-10 sm:px-6 lg:grid-cols-[1.1fr_0.9fr] lg:pt-16">
           <div className="animate-in fade-in slide-in-from-bottom-4 duration-700">
@@ -141,8 +142,8 @@ export default function Home() {
                 </div>
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">
                   <span className="relative flex size-2">
-                    <span className="absolute inline-flex size-full animate-ping rounded-full bg-brand-500 opacity-60" />
-                    <span className="relative inline-flex size-2 rounded-full bg-brand-500" />
+                    <span className="absolute inline-flex size-full animate-ping rounded-full bg-spark opacity-60" />
+                    <span className="relative inline-flex size-2 rounded-full bg-spark" />
                   </span>
                   Live
                 </span>
@@ -267,7 +268,8 @@ export default function Home() {
 
       {/* ---------- How it works ---------- */}
       <section id="how-it-works" className="mx-auto mt-28 max-w-6xl scroll-mt-24 px-5 sm:px-6">
-        <div className="relative overflow-hidden rounded-[2rem] bg-brand-900 px-6 py-14 text-cream sm:px-12">
+        <div className="relative overflow-hidden rounded-[2rem] bg-brand-950 px-6 py-14 text-cream sm:px-12">
+          <BrandPattern onDark className="opacity-[0.06]" size={420} />
           <div className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full bg-brand-700/60 blur-3xl" />
           <div className="relative grid gap-12 lg:grid-cols-[0.8fr_1.2fr]">
             <div>

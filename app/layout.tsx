@@ -22,7 +22,7 @@ const fraunces = Fraunces({
 
 export const metadata: Metadata = {
   title: {
-    default: "Jhaytermax Integrated Enterprise | Fresh from the farm, straight to your door",
+    default: "Jhaytermax Limited | Fresh from the farm, straight to your door",
     template: "%s | Jhaytermax",
   },
   description:

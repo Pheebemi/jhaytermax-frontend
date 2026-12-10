@@ -4,7 +4,9 @@ import Image from "next/image"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
-import { Check, ImageOff, Plus } from "lucide-react"
+import { Check, Plus } from "lucide-react"
+
+import { LogoMark } from "@/components/brand"
 import { toast } from "sonner"
 
 import { useCart } from "@/components/cart-context"
@@ -45,8 +47,8 @@ export function ProductImage({
   if (!src || failed) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-brand-50 to-harvest-100 text-brand-700/60">
-        <ImageOff className="size-6" />
-        <span className="text-xs font-medium">No photo yet</span>
+        <LogoMark className="w-1/4 max-w-20 opacity-35 grayscale-[30%]" />
+        <span className="text-xs font-medium">Photo coming soon</span>
       </div>
     )
   }
