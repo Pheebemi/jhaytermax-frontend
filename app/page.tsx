@@ -307,7 +307,7 @@ export default function Home() {
       <section className="mx-auto mt-28 max-w-3xl px-5 text-center sm:px-6">
         <FullLogo className="mx-auto mb-8 w-44 sm:w-52" />
         <h2 className="font-display text-3xl font-semibold text-brand-950 sm:text-4xl">
-          Stock your kitchen the easy way.
+          Stock up the easy way.
         </h2>
         <p className="mx-auto mt-4 max-w-xl text-lg text-foreground/70">
           Create a free account to check out faster and follow every order from payment to delivery.
