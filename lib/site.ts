@@ -8,7 +8,7 @@ export const site = {
   phone: process.env.NEXT_PUBLIC_CONTACT_PHONE || "+234 814 853 0595",
   /** International format, digits only */
   whatsapp: (process.env.NEXT_PUBLIC_CONTACT_WHATSAPP || "2348148530595").replace(/\D/g, ""),
-  email: process.env.NEXT_PUBLIC_CONTACT_EMAIL || "jhaytermax@gmail.com",
+  email: process.env.NEXT_PUBLIC_CONTACT_EMAIL || "support@jhaytermax.com",
   address: process.env.NEXT_PUBLIC_CONTACT_ADDRESS || "",
   hours: process.env.NEXT_PUBLIC_CONTACT_HOURS || "Monday to Saturday, 8am to 6pm",
   social: {
