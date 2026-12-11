@@ -44,6 +44,8 @@ export default function CheckoutPage() {
   const [selectedStateId, setSelectedStateId] = useState<number | null>(null)
   const [selectedLocationId, setSelectedLocationId] = useState<number | null>(null)
   const [notes, setNotes] = useState("")
+  // Before any pickup towns are set up, customers type their town and the shop calls to arrange pickup.
+  const [townText, setTownText] = useState("")
   // Orders need an account: "checking" until we know, then "in" or "out".
   const [auth, setAuth] = useState<"checking" | "in" | "out" | "unverified">("checking")
   const [contact, setContact] = useState({ name: "", email: "", phone: "" })
@@ -105,6 +107,7 @@ export default function CheckoutPage() {
     }
   }, [selectedStateId])
 
+  const noTowns = statesLoaded && states.length === 0
   const selectedLocation = useMemo(
     () => locations.find((l) => l.id === selectedLocationId) || null,
     [locations, selectedLocationId]
@@ -159,8 +162,8 @@ export default function CheckoutPage() {
       return
     }
 
-    if (!selectedStateId || !selectedLocationId) {
-      toast.error("Please choose the state and town where you'll pick up your order")
+    if (noTowns ? !townText.trim() : !selectedStateId || !selectedLocationId) {
+      toast.error(noTowns ? "Please tell us your town and state" : "Please choose the state and town where you'll pick up your order")
       return
     }
 
@@ -176,7 +179,8 @@ export default function CheckoutPage() {
           product_id: Number(item.id),
           quantity: item.quantity,
         })),
-        location_id: selectedLocationId,
+        location_id: noTowns ? null : selectedLocationId,
+        detailed_address: noTowns ? townText.trim() : "",
         notes: notes,
         customer_name: contact.name.trim(),
         customer_email: contact.email.trim(),
@@ -344,6 +348,30 @@ export default function CheckoutPage() {
                 the vehicles stop) and call you when it arrives.
               </p>
               <div className="mt-6 grid gap-5 sm:grid-cols-2">
+                {noTowns ? (
+                  <>
+                    <div className="sm:col-span-2">
+                      <Label htmlFor="town">Your town and state</Label>
+                      <input
+                        id="town"
+                        value={townText}
+                        onChange={(e) => setTownText(e.target.value)}
+                        required
+                        maxLength={200}
+                        placeholder="e.g. Ogbomosho, Oyo State"
+                        className={fieldClass}
+                      />
+                    </div>
+                    <div className="flex items-start gap-3 rounded-xl bg-brand-50 px-4 py-3.5 text-sm text-brand-900 sm:col-span-2">
+                      <MapPin className="mt-0.5 size-4 shrink-0 text-brand-600" />
+                      <p>
+                        After you order, we’ll call you to agree the pickup point in your town and the transport fee, which you
+                        pay with your order.
+                      </p>
+                    </div>
+                  </>
+                ) : (
+                  <>
                 <div>
                   <Label htmlFor="state">State</Label>
                   <select
@@ -395,11 +423,9 @@ export default function CheckoutPage() {
                       ) : null}
                     </div>
                   </div>
-                ) : statesLoaded && states.length === 0 ? (
-                  <p className="rounded-xl bg-harvest-100 px-4 py-3 text-sm text-harvest-700 sm:col-span-2">
-                    We’re not taking orders online just yet. Please check back soon.
-                  </p>
                 ) : null}
+                  </>
+                )}
 
                 <div className="sm:col-span-2">
                   <Label htmlFor="notes">
@@ -515,7 +541,13 @@ export default function CheckoutPage() {
               <div className="flex justify-between">
                 <dt className="text-muted-foreground">Delivery to pickup point</dt>
                 <dd className="tabular-nums">
-                  {selectedLocation ? deliveryLabel(selectedLocation.delivery_fee) : <span className="text-muted-foreground">Choose a town</span>}
+                  {selectedLocation ? (
+                    deliveryLabel(selectedLocation.delivery_fee)
+                  ) : noTowns ? (
+                    <span className="text-muted-foreground">Agreed by phone</span>
+                  ) : (
+                    <span className="text-muted-foreground">Choose a town</span>
+                  )}
                 </dd>
               </div>
               {method === "paystack" && (currentQuote?.passes_fee_to_customer || !currentQuote) ? (

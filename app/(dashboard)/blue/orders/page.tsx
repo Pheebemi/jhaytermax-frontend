@@ -368,8 +368,12 @@ function OrderDetail({
               <p className="flex items-start gap-2">
                 <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                 <span>
-                  {order.delivery_location_name ? `${order.delivery_location_name}, ${order.delivery_location_state}` : "No town chosen"}
-                  {order.shipping_address ? <span className="block text-muted-foreground">Collect at: {order.shipping_address}</span> : null}
+                  {order.delivery_location_name ? `${order.delivery_location_name}, ${order.delivery_location_state}` : "No pickup town chosen: call to arrange"}
+                  {order.shipping_address ? (
+                    <span className="block text-muted-foreground">
+                      {order.delivery_location_name ? "Collect at" : "Customer's town"}: {order.shipping_address}
+                    </span>
+                  ) : null}
                 </span>
               </p>
               {order.notes ? (
