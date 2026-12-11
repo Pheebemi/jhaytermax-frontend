@@ -12,6 +12,7 @@ import { loginApi, meApi, registerApi, storeTokens } from "@/lib/auth"
 
 export default function SignupPage() {
   const [loading, setLoading] = useState(false)
+  const [agreed, setAgreed] = useState(false)
   const router = useRouter()
   const nextQuery = useNextQuery()
 
@@ -71,7 +72,14 @@ export default function SignupPage() {
         />
 
         <label className="flex items-start gap-3 text-sm text-muted-foreground">
-          <input type="checkbox" name="terms" required className="mt-0.5 size-4 rounded accent-brand-700" />
+          <input
+            type="checkbox"
+            name="terms"
+            required
+            checked={agreed}
+            onChange={(e) => setAgreed(e.target.checked)}
+            className="mt-0.5 size-4 rounded accent-brand-700"
+          />
           <span>
             I agree to Jhaytermax’s{" "}
             <Link href="/terms" target="_blank" className="font-medium text-brand-700 underline-offset-2 hover:underline">terms of service</Link>{" "}
@@ -80,7 +88,12 @@ export default function SignupPage() {
           </span>
         </label>
 
-        <Button type="submit" className="h-12 w-full rounded-full text-base" disabled={loading}>
+        <Button
+          type="submit"
+          className="h-12 w-full rounded-full text-base transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
+          disabled={loading || !agreed}
+          title={agreed ? undefined : "Tick the box above to continue"}
+        >
           {loading ? (
             <>
               <Loader2 className="size-4 animate-spin" />

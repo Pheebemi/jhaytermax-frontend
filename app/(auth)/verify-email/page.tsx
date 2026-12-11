@@ -42,8 +42,16 @@ export default function VerifyEmailPage() {
       .then((profile) => {
         if (!needsEmailCheck(profile)) return goNext()
         setMe(profile)
+        const params = new URLSearchParams(window.location.search)
+        // Arrived from the "Confirm my email" button in the email: the code is in the link.
+        const linkCode = (params.get("code") ?? "").replace(/\D/g, "")
+        if (linkCode.length === LENGTH) {
+          setDigits(linkCode.split(""))
+          submit(linkCode)
+          return
+        }
         // Coming straight from sign-up: a code was just emailed.
-        if (new URLSearchParams(window.location.search).get("sent") === "1") {
+        if (params.get("sent") === "1") {
           setSent(true)
           setWait(60)
         }
