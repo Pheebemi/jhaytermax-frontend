@@ -8,7 +8,7 @@ import { toast } from "sonner"
 import { adminCard, adminField, AdminPageHeader, useEscape } from "@/components/admin/admin-shell"
 import { ProductImage } from "@/components/product-card"
 import { Button } from "@/components/ui/button"
-import { fetchAdminOrders, reviewPayment, updateOrderStatus, type Order } from "@/lib/auth"
+import { fetchAdminOrders, fetchWithAuth, reviewPayment, updateOrderStatus, type Order } from "@/lib/auth"
 import { formatNaira } from "@/lib/currency"
 import { ORDER_STEPS, PAYMENT_LABEL, PAYMENT_STYLE, STATUS_LABEL, STATUS_STYLE } from "@/lib/orders"
 import { cn } from "@/lib/utils"
@@ -102,8 +102,33 @@ function whatsappLink(phone: string) {
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" })
 
+/** Receipts are private: fetch with the admin's session and show via a local blob URL. */
+function useProofBlob(url: string | null | undefined) {
+  const [blobUrl, setBlobUrl] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (!url) return
+    let objectUrl: string | null = null
+    let live = true
+    fetchWithAuth(url)
+      .then((res) => (res.ok ? res.blob() : Promise.reject(new Error(String(res.status)))))
+      .then((blob) => {
+        if (!live) return
+        objectUrl = URL.createObjectURL(blob)
+        setBlobUrl(objectUrl)
+      })
+      .catch(() => live && setFailed(true))
+    return () => {
+      live = false
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [url])
+  return { blobUrl, failed }
+}
+
 function TransferProof({ order, onUpdated }: { order: Order; onUpdated: (o: Order) => void }) {
   const mp = order.manual_payment
+  const { blobUrl, failed } = useProofBlob(mp?.proof_url)
   const [mode, setMode] = useState<"idle" | "rejecting">("idle")
   const [reason, setReason] = useState("")
   const [busy, setBusy] = useState<"approve" | "reject" | null>(null)
@@ -141,14 +166,18 @@ function TransferProof({ order, onUpdated }: { order: Order; onUpdated: (o: Orde
       </div>
 
       {mp.proof_url ? (
-        mp.proof_is_pdf ? (
-          <a href={mp.proof_url} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-2 rounded-lg border border-border bg-white px-3 py-2 text-sm font-medium hover:border-brand-500">
+        failed ? (
+          <p className="mt-3 rounded-lg bg-white px-3 py-2 text-sm text-red-700">Couldn&apos;t load the receipt. Refresh and try again.</p>
+        ) : !blobUrl ? (
+          <div className="mt-3 h-40 animate-pulse rounded-lg bg-white/70" />
+        ) : mp.proof_is_pdf ? (
+          <a href={blobUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-2 rounded-lg border border-border bg-white px-3 py-2 text-sm font-medium hover:border-brand-500">
             <FileText className="size-4 text-brand-600" /> Open PDF receipt
           </a>
         ) : (
-          <a href={mp.proof_url} target="_blank" rel="noreferrer" className="mt-3 block overflow-hidden rounded-lg border border-border bg-white" title="Open full size">
+          <a href={blobUrl} target="_blank" rel="noreferrer" className="mt-3 block overflow-hidden rounded-lg border border-border bg-white" title="Open full size">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={mp.proof_url} alt="Transfer receipt" className="max-h-80 w-full object-contain" />
+            <img src={blobUrl} alt="Transfer receipt" className="max-h-80 w-full object-contain" />
           </a>
         )
       ) : null}

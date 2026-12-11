@@ -20,10 +20,12 @@ const columns = [
     ],
   },
   {
-    title: "Company",
+    title: "Help",
     links: [
-      { href: "/#how-it-works", label: "How it works" },
-      { href: "/#why-jhaytermax", label: "Why Jhaytermax" },
+      { href: "/contact", label: "Contact us" },
+      { href: "/refunds", label: "Delivery & refunds" },
+      { href: "/terms", label: "Terms of service" },
+      { href: "/privacy", label: "Privacy policy" },
     ],
   },
 ]

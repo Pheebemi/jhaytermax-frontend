@@ -6,7 +6,7 @@ import { SiteFooter } from "@/components/site-footer"
 import { SiteHeader } from "@/components/site-header"
 
 // These sections bring their own navigation (dashboards) or are focused flows (auth).
-const BARE_PREFIXES = ["/admin", "/buyer", "/orders", "/login", "/signup"]
+const BARE_PREFIXES = ["/admin", "/login", "/signup", "/forgot-password", "/reset-password"]
 
 export default function SiteChrome({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "/"

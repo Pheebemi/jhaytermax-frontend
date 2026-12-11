@@ -70,7 +70,12 @@ export default function SignupPage() {
 
         <label className="flex items-start gap-3 text-sm text-muted-foreground">
           <input type="checkbox" name="terms" required className="mt-0.5 size-4 rounded accent-brand-700" />
-          I agree to Jhaytermax’s terms of service and privacy policy.
+          <span>
+            I agree to Jhaytermax’s{" "}
+            <Link href="/terms" target="_blank" className="font-medium text-brand-700 underline-offset-2 hover:underline">terms of service</Link>{" "}
+            and{" "}
+            <Link href="/privacy" target="_blank" className="font-medium text-brand-700 underline-offset-2 hover:underline">privacy policy</Link>.
+          </span>
         </label>
 
         <Button type="submit" className="h-12 w-full rounded-full text-base" disabled={loading}>

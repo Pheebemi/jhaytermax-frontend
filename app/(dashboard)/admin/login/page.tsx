@@ -136,7 +136,8 @@ function StaffLogin() {
           )}
 
           <p className="mt-6 text-center text-xs text-muted-foreground">
-            Forgot your password? Ask the store owner to reset it for you.
+            Forgot your password?{" "}
+            <Link href="/forgot-password" className="font-medium text-brand-700 hover:underline">Reset it by email</Link>
           </p>
         </div>
 

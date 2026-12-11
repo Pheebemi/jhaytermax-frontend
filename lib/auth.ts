@@ -99,6 +99,28 @@ export function logoutAndRedirect(router: { replace: (path: string) => void }, p
   router.replace(path)
 }
 
+export async function requestPasswordReset(email: string): Promise<string> {
+  const res = await fetch(`${API_BASE}/api/auth/password-reset/`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  })
+  if (res.status === 429) throw new Error("Too many requests. Please wait a while and try again.")
+  if (!res.ok) throw new Error(await readError(res, "Couldn't send the reset email"))
+  return (await res.json()).detail
+}
+
+export async function confirmPasswordReset(uid: string, token: string, password: string): Promise<string> {
+  const res = await fetch(`${API_BASE}/api/auth/password-reset/confirm/`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ uid, token, password }),
+  })
+  if (res.status === 429) throw new Error("Too many attempts. Please wait a while and try again.")
+  if (!res.ok) throw new Error(await readError(res, "Couldn't change the password"))
+  return (await res.json()).detail
+}
+
 export async function refreshTokens(refresh: string) {
   return apiPost<Tokens>("/api/auth/refresh/", { refresh })
 }
@@ -322,6 +344,8 @@ export type Order = {
   status: string
   payment_method: PaymentMethod
   payment_status: PaymentState
+  /** Present only for the signed-in buyer who placed the order. */
+  access_token?: string | null
   /** Latest bank-transfer proof (admins check it). */
   manual_payment?: ManualPaymentInfo | null
   /** The successful payment: what the customer paid, including the payment fee. */

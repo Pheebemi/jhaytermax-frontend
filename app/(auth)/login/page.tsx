@@ -45,6 +45,11 @@ export default function LoginPage() {
       <form onSubmit={handleSubmit} className="space-y-5">
         <Field label="Email or username" name="identifier" required autoComplete="username" autoFocus placeholder="you@example.com" />
         <Field label="Password" name="password" type="password" required autoComplete="current-password" placeholder="Your password" />
+        <p className="-mt-2 text-right text-sm">
+          <Link href="/forgot-password" className="font-medium text-brand-700 hover:text-brand-900">
+            Forgot password?
+          </Link>
+        </p>
 
         <Button type="submit" className="h-12 w-full rounded-full text-base" disabled={loading}>
           {loading ? (
