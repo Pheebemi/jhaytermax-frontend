@@ -55,7 +55,7 @@ function Bubble({ m, mine }: { m: ChatMessage; mine: boolean }) {
         <span className="flex items-center gap-1.5 px-1 text-[11px] font-medium text-muted-foreground">
           {m.sender_name}
           {m.from_bot ? (
-            <span className="rounded bg-harvest-100 px-1 py-px text-[9px] font-bold uppercase tracking-wide text-harvest-700">AI</span>
+            <span className="rounded bg-harvest-100 px-1 py-px text-[9px] font-bold uppercase tracking-wide text-harvest-700">BOT</span>
           ) : null}
         </span>
       ) : null}
@@ -284,7 +284,7 @@ export function ChatThread({
       <div className="border-t border-border bg-white p-3">
         {viewer === "customer" && conversationId && mode === "bot" && status === "open" ? (
           <p className="mb-2 text-xs text-muted-foreground">
-            You’re chatting with our AI assistant.{" "}
+            You’re chatting with our automatic assistant.{" "}
             <button
               type="button"
               onClick={askForPerson}

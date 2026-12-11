@@ -115,7 +115,7 @@ export function ChatWidget() {
               <p className="flex items-center gap-1.5 font-semibold leading-tight">
                 {chatMode === "bot" ? "Jhaytermax Assistant" : "Jhaytermax Support"}
                 {chatMode === "bot" ? (
-                  <span className="rounded bg-harvest-300 px-1 py-px text-[9px] font-bold uppercase tracking-wide text-brand-950">AI</span>
+                  <span className="rounded bg-harvest-300 px-1 py-px text-[9px] font-bold uppercase tracking-wide text-brand-950">BOT</span>
                 ) : null}
               </p>
               <p className="truncate text-xs text-cream/65">

@@ -29,7 +29,7 @@ export default function AdminChatsPage() {
   const [query, setQuery] = useState("")
   const [chats, setChats] = useState<Conversation[] | null>(null)
   const [selectedId, setSelectedId] = useState<number | null>(null)
-  // "human": chats a person needs to handle; "bot": chats the AI assistant is answering.
+  // "human": chats a person needs to handle; "bot": chats the assistant is answering.
   const [who, setWho] = useState<"" | "human" | "bot">("")
 
   const load = useCallback(() => {
@@ -82,7 +82,7 @@ export default function AdminChatsPage() {
     <div>
       <AdminPageHeader
         title="Live chat"
-        description="The AI assistant answers customers first and passes a chat to you when it can't help (you get an email). Reply any time to take over; your replies appear in their chat straight away."
+        description="The assistant answers customers first and passes a chat to you when it can't help (you get an email). Reply any time to take over; your replies appear in their chat straight away."
       />
 
       <div className={cn(adminCard, "grid h-[calc(100vh-13rem)] min-h-[520px] overflow-hidden lg:grid-cols-[340px_1fr]")}>
@@ -189,7 +189,7 @@ export default function AdminChatsPage() {
                   {selected?.mode === "human" && selected.handoff_reason ? (
                     <p className="mt-0.5 truncate text-xs text-harvest-700">Handed over: {selected.handoff_reason}</p>
                   ) : selected?.mode === "bot" ? (
-                    <p className="mt-0.5 truncate text-xs text-brand-700">The AI assistant is answering. Reply to take over.</p>
+                    <p className="mt-0.5 truncate text-xs text-brand-700">The assistant is answering. Reply to take over.</p>
                   ) : null}
                 </div>
                 {selected ? (
