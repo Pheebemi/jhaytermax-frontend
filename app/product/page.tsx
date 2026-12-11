@@ -7,15 +7,20 @@ import { ChevronRight, Minus, PackageCheck, Plus, ShieldCheck, ShoppingBasket, T
 import { toast } from "sonner"
 
 import { useCart } from "@/components/cart-context"
-import { LOW_STOCK, ProductCard, ProductImage, toCartItem } from "@/components/product-card"
+import { ProductGallery } from "@/components/product-gallery"
+import { LOW_STOCK, ProductCard, toCartItem } from "@/components/product-card"
 import { Button } from "@/components/ui/button"
 import { formatNaira } from "@/lib/currency"
-import { fetchProduct, fetchProducts, type Product } from "@/lib/auth"
+import { categoryLabel, fetchProduct, fetchProducts, productPhotos, type Product } from "@/lib/auth"
+import { cn } from "@/lib/utils"
+
+/** The main category a product belongs to (its own, or its sub-category's parent). */
+const familyId = (p: Product) => p.category?.parent?.id ?? p.category?.id ?? null
 
 const assurances = [
   { icon: ShieldCheck, title: "Quality-checked", text: "Inspected and packed before it leaves us." },
   { icon: Truck, title: "Sent to your town", text: "Pick up where the vehicles stop. Fee shown at checkout." },
-  { icon: PackageCheck, title: "Secure payment", text: "Pay safely through Paystack." },
+  { icon: PackageCheck, title: "Simple payment", text: "Pay by bank transfer and upload your receipt." },
 ]
 
 // Product pages live at /product/?id=123 so the shop can be hosted as plain files.
@@ -38,6 +43,7 @@ function ProductDetail({ id }: { id: string }) {
   const { addItem, quantityOf } = useCart()
   const [product, setProduct] = useState<Product | null>(null)
   const [related, setRelated] = useState<Product[]>([])
+  const [varieties, setVarieties] = useState<Product[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [qty, setQty] = useState(1)
@@ -47,14 +53,24 @@ function ProductDetail({ id }: { id: string }) {
     request
       .then((data) => {
         setProduct(data)
-        return fetchProducts().then((all) =>
+        return fetchProducts().then((all) => {
+          const others = all.filter((p) => p.id !== data.id)
+          const family = familyId(data)
+          // Other varieties of the same product: same main category, sorted by sub-category.
+          setVarieties(
+            family === null
+              ? []
+              : others
+                  .filter((p) => familyId(p) === family)
+                  .sort((a, b) => categoryLabel(a.category).localeCompare(categoryLabel(b.category)))
+                  .slice(0, 8)
+          )
           setRelated(
-            all
-              .filter((p) => p.id !== data.id)
-              .sort((a, b) => Number(b.category?.id === data.category?.id) - Number(a.category?.id === data.category?.id))
+            others
+              .sort((a, b) => Number(familyId(b) === family) - Number(familyId(a) === family))
               .slice(0, 4)
           )
-        )
+        })
       })
       .catch((err) => setError(err?.message || "We couldn't load this product."))
       .finally(() => setLoading(false))
@@ -110,10 +126,25 @@ function ProductDetail({ id }: { id: string }) {
         <Link href="/" className="hover:text-brand-800">Home</Link>
         <ChevronRight className="size-3.5" />
         <Link href="/products" className="hover:text-brand-800">Shop</Link>
+        {product.category?.parent ? (
+          <>
+            <ChevronRight className="size-3.5" />
+            <Link href={`/products?category=${product.category.parent.slug}`} className="capitalize hover:text-brand-800">
+              {product.category.parent.name}
+            </Link>
+          </>
+        ) : null}
         {product.category ? (
           <>
             <ChevronRight className="size-3.5" />
-            <Link href={`/products?category=${product.category.slug}`} className="capitalize hover:text-brand-800">
+            <Link
+              href={
+                product.category.parent
+                  ? `/products?category=${product.category.parent.slug}&sub=${product.category.slug}`
+                  : `/products?category=${product.category.slug}`
+              }
+              className="capitalize hover:text-brand-800"
+            >
               {product.category.name}
             </Link>
           </>
@@ -121,13 +152,11 @@ function ProductDetail({ id }: { id: string }) {
       </nav>
 
       <div className="mt-6 grid gap-10 md:grid-cols-2 lg:gap-16">
-        <div className="relative aspect-square overflow-hidden rounded-[2rem] bg-brand-50 ring-1 ring-black/5">
-          <ProductImage src={product.image} alt={product.name} sizes="(max-width: 768px) 100vw, 560px" priority />
-        </div>
+        <ProductGallery photos={productPhotos(product)} name={product.name} />
 
         <div className="flex flex-col">
           {product.category ? (
-            <p className="text-sm font-semibold uppercase tracking-[0.14em] text-harvest-700">{product.category.name}</p>
+            <p className="text-sm font-semibold uppercase tracking-[0.14em] text-harvest-700">{categoryLabel(product.category)}</p>
           ) : null}
           <h1 className="mt-2 font-display text-4xl font-semibold capitalize leading-tight text-brand-950 sm:text-5xl">
             {product.name}
@@ -150,6 +179,27 @@ function ProductDetail({ id }: { id: string }) {
 
           {product.description ? (
             <p className="mt-6 text-lg leading-relaxed text-foreground/75">{product.description}</p>
+          ) : null}
+
+          {varieties.length > 0 ? (
+            <div className="mt-6">
+              <p className="text-sm font-semibold text-foreground">Other varieties</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {varieties.map((v) => (
+                  <Link
+                    key={v.id}
+                    href={`/product/?id=${v.id}`}
+                    className={cn(
+                      "rounded-full border px-3.5 py-1.5 text-sm transition hover:border-brand-500 hover:bg-brand-50",
+                      Number(v.quantity) <= 0 ? "border-dashed border-border text-muted-foreground" : "border-border bg-white"
+                    )}
+                  >
+                    <span className="font-medium capitalize">{v.category?.parent ? v.category.name : v.name}</span>
+                    <span className="ml-1.5 tabular-nums text-muted-foreground">{formatNaira(Number(v.price))}</span>
+                  </Link>
+                ))}
+              </div>
+            </div>
           ) : null}
 
           <div className="mt-8 flex flex-wrap items-center gap-3">

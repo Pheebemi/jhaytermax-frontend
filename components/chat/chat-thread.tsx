@@ -10,6 +10,7 @@ import {
   chatTime,
   fetchMessages,
   sendMessage,
+  sendTyping,
   startConversation,
   useChatImage,
   type ChatMessage,
@@ -17,7 +18,21 @@ import {
 } from "@/lib/chat"
 import { cn } from "@/lib/utils"
 
-const POLL_MS = 4000
+const POLL_MS = 3000
+const TYPING_PING_MS = 3000
+
+function TypingBubble({ label }: { label: string }) {
+  return (
+    <div className="flex flex-col items-start gap-1" aria-live="polite">
+      <span className="px-1 text-[11px] font-medium text-muted-foreground">{label}</span>
+      <div className="flex items-center gap-1 rounded-2xl rounded-bl-md border border-border/70 bg-white px-4 py-3 shadow-sm" aria-label={label}>
+        {[0, 150, 300].map((delay) => (
+          <span key={delay} className="size-2 animate-bounce rounded-full bg-brand-500" style={{ animationDelay: `${delay}ms` }} />
+        ))}
+      </div>
+    </div>
+  )
+}
 
 function ChatPhoto({ messageId }: { messageId: number }) {
   const { src, failed } = useChatImage(messageId)
@@ -75,6 +90,8 @@ export function ChatThread({
 }) {
   const [messages, setMessages] = useState<ChatMessage[] | null>(conversationId ? null : [])
   const [status, setStatus] = useState<"open" | "closed">("open")
+  const [otherTyping, setOtherTyping] = useState(false)
+  const lastPing = useRef(0)
   const [text, setText] = useState("")
   const [photo, setPhoto] = useState<{ file: File; preview: string } | null>(null)
   const [sending, setSending] = useState(false)
@@ -113,6 +130,7 @@ export function ChatThread({
         .then((data) => {
           if (!live) return
           setStatus(data.status)
+          setOtherTyping(data.typing && !data.messages.length)
           if (data.messages.length) {
             append(data.messages)
             onActivity?.()
@@ -127,11 +145,22 @@ export function ChatThread({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId, append])
 
-  // Keep the newest message in view.
+  // Keep the newest message (and the typing bubble) in view.
   useEffect(() => {
     const el = scroller.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [messages?.length])
+  }, [messages?.length, otherTyping])
+
+  // Tell the other side we're typing, at most every few seconds.
+  const typed = (value: string) => {
+    setText(value)
+    if (!conversationId || !value.trim()) return
+    const now = Date.now()
+    if (now - lastPing.current > TYPING_PING_MS) {
+      lastPing.current = now
+      sendTyping(conversationId)
+    }
+  }
 
   useEffect(() => () => {
     if (photo) URL.revokeObjectURL(photo.preview)
@@ -166,6 +195,7 @@ export function ChatThread({
       }
       setText("")
       setPhoto(null)
+      lastPing.current = 0
       onActivity?.()
     } catch (err) {
       toast.error("Message not sent", { description: (err as Error).message })
@@ -187,6 +217,7 @@ export function ChatThread({
         ) : (
           messages.map((m) => <Bubble key={m.id} m={m} mine={mine(m)} />)
         )}
+        {otherTyping ? <TypingBubble label={viewer === "staff" ? "Customer is typing…" : "Jhaytermax Support is typing…"} /> : null}
         {status === "closed" ? (
           <p className="mx-auto w-fit rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground">
             {viewer === "staff" ? "Chat closed. The customer can reopen it by writing again." : "This chat was closed. Write again to reopen it."}
@@ -230,7 +261,7 @@ export function ChatThread({
           </button>
           <textarea
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => typed(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault()

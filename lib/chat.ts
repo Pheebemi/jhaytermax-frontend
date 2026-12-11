@@ -40,7 +40,10 @@ export async function fetchConversations(params: { status?: string; q?: string }
 }
 
 /** Full history, or only messages after `after` when polling. Also marks the chat as read. */
-export async function fetchMessages(id: number, after?: number): Promise<{ status: "open" | "closed"; messages: ChatMessage[] }> {
+export async function fetchMessages(
+  id: number,
+  after?: number
+): Promise<{ status: "open" | "closed"; messages: ChatMessage[]; typing: boolean }> {
   const url = `${CHATS}${id}/messages/${after ? `?after=${after}` : ""}`
   return json(await fetchWithAuth(url, { cache: "no-store" }), "Couldn't load messages")
 }
@@ -75,6 +78,11 @@ export async function setConversationOpen(id: number, open: boolean): Promise<Co
     }),
     "Couldn't update chat"
   )
+}
+
+/** "I'm typing" ping; the other side sees a typing bubble for a few seconds. */
+export async function sendTyping(id: number): Promise<void> {
+  await fetchWithAuth(`${CHATS}${id}/typing/`, { method: "POST" }).catch(() => undefined)
 }
 
 export async function fetchUnread(): Promise<{ unread: number; open?: number }> {

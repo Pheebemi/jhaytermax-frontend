@@ -3,15 +3,40 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000"
 
 export type Tokens = { access: string; refresh: string }
-export type Category = { id: number; name: string; slug: string; product_count?: number }
+export type SubCategory = { id: number; name: string; slug: string; product_count?: number }
+/** A main category (parent_id null) or a sub-category (e.g. Rice › Ofada). */
+export type Category = {
+  id: number
+  name: string
+  slug: string
+  product_count?: number
+  parent_id?: number | null
+  parent_name?: string | null
+  children?: SubCategory[]
+}
+export type ProductCategory = {
+  id: number
+  name: string
+  slug: string
+  parent?: { id: number; name: string; slug: string } | null
+}
+export type ProductPhoto = { id: number; image: string; position: number }
 export type Product = {
   id: number
   name: string
   description: string
   price: number
   quantity: number
+  /** Main photo (cards, and first slide). */
   image: string
-  category: Category | null
+  /** Extra slideshow photos after the main one. */
+  images?: ProductPhoto[]
+  category: ProductCategory | null
+}
+
+/** Main photo first, then the extras: what the product slideshow shows. */
+export function productPhotos(p: Pick<Product, "image" | "images">): string[] {
+  return [p.image, ...(p.images ?? []).map((i) => i.image)].filter(Boolean)
 }
 
 export async function apiPost<T>(path: string, body: Record<string, unknown>): Promise<T> {
@@ -204,7 +229,7 @@ export async function fetchCategories(useAuth = false): Promise<Category[]> {
   return data
 }
 
-export async function createCategory(data: { name: string }): Promise<Category> {
+export async function createCategory(data: { name: string; parent_id?: number | null }): Promise<Category> {
   const tokens = getTokens()
   if (!tokens?.access) throw new Error("Not authenticated")
   const res = await fetchWithAuth(`${API_BASE}/api/products/categories/`, {
@@ -218,11 +243,11 @@ export async function createCategory(data: { name: string }): Promise<Category> 
   return res.json()
 }
 
-export async function updateCategory(id: number, data: { name: string }): Promise<Category> {
+export async function updateCategory(id: number, data: { name?: string; parent_id?: number | null }): Promise<Category> {
   const tokens = getTokens()
   if (!tokens?.access) throw new Error("Not authenticated")
   const res = await fetchWithAuth(`${API_BASE}/api/products/categories/${id}/`, {
-    method: "PUT",
+    method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
   })
@@ -783,4 +808,29 @@ export async function confirmVerificationCode(code: string): Promise<UserProfile
 /** Customers must confirm their email before ordering; staff don't. */
 export function needsEmailCheck(profile: UserProfile) {
   return !profile.email_verified && profile.role !== "admin" && !profile.is_staff && !profile.is_superuser
+}
+
+
+// --- Product slideshow photos (admin) -------------------------------------------------------
+
+/** Add one extra photo to a product. Resolves with the updated product. */
+export async function addProductPhoto(productId: number, file: File): Promise<Product> {
+  const form = new FormData()
+  form.append("image", file)
+  const res = await fetchWithAuth(`${API_BASE}/api/products/${productId}/images/`, { method: "POST", body: form })
+  if (!res.ok) throw new Error(await readError(res, "Couldn't add the photo"))
+  return res.json()
+}
+
+export const removeProductPhoto = (productId: number, photoId: number) =>
+  adminWrite<Product>(`/api/products/${productId}/images/${photoId}/`, "DELETE")
+
+/** Make an extra photo the main one (they swap places). */
+export const makeMainPhoto = (productId: number, photoId: number) =>
+  adminWrite<Product>(`/api/products/${productId}/images/${photoId}/cover/`, "POST")
+
+/** "Rice › Ofada" for a product's category, or "Rice". */
+export function categoryLabel(c: ProductCategory | null | undefined) {
+  if (!c) return ""
+  return c.parent ? `${c.parent.name} › ${c.name}` : c.name
 }

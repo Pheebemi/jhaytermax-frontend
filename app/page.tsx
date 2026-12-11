@@ -202,7 +202,7 @@ export default function Home() {
         <section className="mx-auto max-w-6xl px-5 sm:px-6">
           <div className="flex items-center gap-3 overflow-x-auto pb-2 scrollbar-none">
             <span className="shrink-0 text-sm font-medium text-muted-foreground">Shop by category</span>
-            {categories.map((c) => (
+            {categories.filter((c) => !c.parent_id).map((c) => (
               <Link
                 key={c.id}
                 href={`/products?category=${encodeURIComponent(c.slug)}`}

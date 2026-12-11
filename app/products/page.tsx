@@ -24,7 +24,8 @@ function ProductsView() {
   const params = useSearchParams()
 
   const q = params.get("q") ?? ""
-  const category = params.get("category") ?? ""
+  const categoryParam = params.get("category") ?? ""
+  const subParam = params.get("sub") ?? ""
   const sort = (params.get("sort") as SortValue) || "newest"
 
   const [items, setItems] = useState<Product[]>([])
@@ -66,29 +67,47 @@ function ProductsView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft])
 
+  // Main categories are the first row of chips; picking one shows its sub-categories (varieties).
+  const mains = useMemo(() => categories.filter((c) => !c.parent_id), [categories])
+  const linked = categories.find((c) => c.slug === categoryParam)
+  // An old-style link straight to a sub-category (?category=rice-ofada) still works.
+  const activeMain = linked?.parent_id ? categories.find((c) => c.id === linked.parent_id) : linked
+  const category = activeMain?.slug ?? categoryParam
+  const sub = linked?.parent_id ? linked.slug : subParam
+  const subs = activeMain?.children ?? []
+  const activeSub = subs.find((c) => c.slug === sub)
+
   const visible = useMemo(() => {
     const needle = q.trim().toLowerCase()
     const list = items.filter((p) => {
-      if (category && p.category?.slug !== category) return false
+      if (sub && p.category?.slug !== sub) return false
+      if (category && p.category?.slug !== category && p.category?.parent?.slug !== category) return false
       if (!needle) return true
-      return [p.name, p.description, p.category?.name].some((f) => f?.toLowerCase().includes(needle))
+      return [p.name, p.description, p.category?.name, p.category?.parent?.name].some((f) => f?.toLowerCase().includes(needle))
     })
     const sorted = [...list]
     if (sort === "price-asc") sorted.sort((a, b) => Number(a.price) - Number(b.price))
     if (sort === "price-desc") sorted.sort((a, b) => Number(b.price) - Number(a.price))
     if (sort === "name") sorted.sort((a, b) => a.name.localeCompare(b.name))
     return sorted
-  }, [items, q, category, sort])
+  }, [items, q, category, sub, sort])
 
-  const activeCategory = categories.find((c) => c.slug === category)
-  const filtersOn = Boolean(q || category)
+  const activeCategory = activeMain
+  const filtersOn = Boolean(q || category || sub)
 
   return (
     <main className="mx-auto max-w-6xl px-5 pb-10 pt-8 sm:px-6 sm:pt-12">
       <header className="max-w-2xl">
         <p className="text-sm font-semibold uppercase tracking-[0.14em] text-harvest-700">The market</p>
         <h1 className="mt-2 font-display text-4xl font-semibold text-brand-950 sm:text-5xl">
-          {activeCategory ? <span className="capitalize">{activeCategory.name}</span> : "Everything in stock"}
+          {activeCategory ? (
+            <span className="capitalize">
+              {activeCategory.name}
+              {activeSub ? <span className="text-brand-700"> · {activeSub.name}</span> : null}
+            </span>
+          ) : (
+            "Everything in stock"
+          )}
         </h1>
         <p className="mt-3 text-lg text-foreground/70">
           Live quantities, honest prices. Add what you need and we’ll handle the rest.
@@ -131,13 +150,13 @@ function ProductsView() {
         </div>
 
         <div className="mt-3 flex items-center gap-2 overflow-x-auto scrollbar-none">
-          {[{ id: 0, name: "All", slug: "" }, ...categories].map((c) => {
+          {[{ id: 0, name: "All", slug: "" }, ...mains].map((c) => {
             const active = c.slug === category
             return (
               <button
                 key={c.id}
                 type="button"
-                onClick={() => updateParams({ category: c.slug || null })}
+                onClick={() => updateParams({ category: c.slug || null, sub: null })}
                 aria-pressed={active}
                 className={cn(
                   "shrink-0 rounded-full border px-4 py-1.5 text-sm font-medium capitalize transition",
@@ -151,6 +170,29 @@ function ProductsView() {
             )
           })}
         </div>
+
+        {subs.length > 0 ? (
+          <div className="mt-2 flex items-center gap-2 overflow-x-auto scrollbar-none" aria-label={`${activeMain?.name} varieties`}>
+            <span className="shrink-0 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Variety</span>
+            {[{ id: 0, name: `All ${activeMain?.name ?? ""}`, slug: "" }, ...subs].map((c) => {
+              const active = c.slug === (activeSub?.slug ?? "")
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => updateParams({ category: category || null, sub: c.slug || null })}
+                  aria-pressed={active}
+                  className={cn(
+                    "shrink-0 rounded-full px-3 py-1 text-[13px] font-medium capitalize transition",
+                    active ? "bg-harvest-300 text-brand-950" : "bg-white/70 text-foreground/70 ring-1 ring-border hover:text-brand-900 hover:ring-brand-500"
+                  )}
+                >
+                  {c.name}
+                </button>
+              )
+            })}
+          </div>
+        ) : null}
       </div>
 
       {/* Results */}
@@ -164,7 +206,7 @@ function ProductsView() {
             type="button"
             onClick={() => {
               setDraft("")
-              updateParams({ q: null, category: null })
+              updateParams({ q: null, category: null, sub: null })
             }}
             className="inline-flex items-center gap-1.5 font-medium text-brand-700 hover:text-brand-900"
           >

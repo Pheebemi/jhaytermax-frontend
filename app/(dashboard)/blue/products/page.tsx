@@ -2,15 +2,19 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Suspense, useEffect, useMemo, useState } from "react"
-import { ImagePlus, Loader2, Plus, Search, Trash2, X } from "lucide-react"
+import { ImagePlus, Images, Loader2, Plus, Search, Star, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { adminCard, adminField, AdminPageHeader, useEscape } from "@/components/admin/admin-shell"
 import { ProductImage } from "@/components/product-card"
 import { Button } from "@/components/ui/button"
 import {
+  addProductPhoto,
+  categoryLabel,
   createCategory,
   createProduct,
+  makeMainPhoto,
+  removeProductPhoto,
   deleteProduct,
   fetchCategories,
   fetchProducts,
@@ -23,6 +27,162 @@ import { formatBytes, prepareProductImage } from "@/lib/image-prep"
 import { cn } from "@/lib/utils"
 
 const LOW = 10
+const MAX_EXTRA_PHOTOS = 8
+
+/** Category <option>s grouped as "Rice", "  Rice › Ofada", "  Rice › Basmati"… */
+function CategoryOptions({ categories }: { categories: Category[] }) {
+  const mains = categories.filter((c) => !c.parent_id).sort((a, b) => a.name.localeCompare(b.name))
+  return (
+    <>
+      {mains.map((m) => [
+        <option key={m.id} value={m.id}>
+          {m.name}
+        </option>,
+        ...[...(m.children ?? [])]
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map((c) => (
+            <option key={c.id} value={c.id}>
+              {`\u00a0\u00a0${m.name} › ${c.name}`}
+            </option>
+          )),
+      ])}
+    </>
+  )
+}
+
+/** Extra slideshow photos: saved ones (existing product) and ones queued for a new product. */
+function MorePhotos({
+  product,
+  onChanged,
+  queued,
+  setQueued,
+}: {
+  product: Product | null
+  onChanged: (p: Product) => void
+  queued: File[]
+  setQueued: (f: File[]) => void
+}) {
+  const [busy, setBusy] = useState<string | null>(null)
+  const saved = product?.images ?? []
+  const count = saved.length + queued.length
+  const [queuedUrls, setQueuedUrls] = useState<string[]>([])
+
+  useEffect(() => {
+    const urls = queued.map((f) => URL.createObjectURL(f))
+    setQueuedUrls(urls)
+    return () => urls.forEach((u) => URL.revokeObjectURL(u))
+  }, [queued])
+
+  const pick = async (files: FileList | null) => {
+    if (!files?.length) return
+    const room = MAX_EXTRA_PHOTOS - count
+    const chosen = Array.from(files).slice(0, Math.max(0, room))
+    if (files.length > room) toast.message(`Up to ${MAX_EXTRA_PHOTOS} extra photos per product.`)
+    setBusy("adding")
+    try {
+      const prepared: File[] = []
+      for (const f of chosen) prepared.push((await prepareProductImage(f)).file)
+      if (product) {
+        let latest = product
+        for (const f of prepared) latest = await addProductPhoto(product.id, f)
+        onChanged(latest)
+        toast.success(`${prepared.length} photo${prepared.length === 1 ? "" : "s"} added`)
+      } else {
+        setQueued([...queued, ...prepared])
+      }
+    } catch (err) {
+      toast.error("Couldn't add photo", { description: err instanceof Error ? err.message : undefined })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const act = async (key: string, fn: () => Promise<Product>, done: string) => {
+    setBusy(key)
+    try {
+      onChanged(await fn())
+      toast.success(done)
+    } catch (err) {
+      toast.error("Couldn't update photos", { description: err instanceof Error ? err.message : undefined })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <div>
+      <div className="flex items-center justify-between">
+        <span className="flex items-center gap-1.5 text-sm font-medium">
+          <Images className="size-4 text-muted-foreground" /> More photos <span className="font-normal text-muted-foreground">({count}/{MAX_EXTRA_PHOTOS})</span>
+        </span>
+      </div>
+      <p className="mt-0.5 text-xs text-muted-foreground">Shown as a slideshow on the product page after the main photo. Show different angles, the packaging or close-ups.</p>
+      <div className="mt-2 grid grid-cols-4 gap-2">
+        {saved.map((ph) => (
+          <div key={ph.id} className="group relative aspect-square overflow-hidden rounded-lg bg-muted">
+            <ProductImage src={ph.image} alt="" sizes="120px" />
+            <div className="absolute inset-0 flex items-end justify-between gap-1 bg-gradient-to-t from-black/60 to-transparent p-1 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100">
+              <button
+                type="button"
+                title="Make this the main photo"
+                aria-label="Make this the main photo"
+                disabled={Boolean(busy)}
+                onClick={() => act(`main-${ph.id}`, () => makeMainPhoto(product!.id, ph.id), "Main photo changed")}
+                className="rounded-md bg-white/90 p-1 text-brand-800 hover:bg-white"
+              >
+                {busy === `main-${ph.id}` ? <Loader2 className="size-3.5 animate-spin" /> : <Star className="size-3.5" />}
+              </button>
+              <button
+                type="button"
+                title="Remove photo"
+                aria-label="Remove photo"
+                disabled={Boolean(busy)}
+                onClick={() =>
+                  window.confirm("Remove this photo?") &&
+                  act(`del-${ph.id}`, () => removeProductPhoto(product!.id, ph.id), "Photo removed")
+                }
+                className="rounded-md bg-white/90 p-1 text-red-700 hover:bg-white"
+              >
+                {busy === `del-${ph.id}` ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
+              </button>
+            </div>
+          </div>
+        ))}
+        {queuedUrls.map((u, i) => (
+          <div key={u} className="relative aspect-square overflow-hidden rounded-lg bg-muted">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={u} alt="" className="size-full object-cover" />
+            <button
+              type="button"
+              aria-label="Remove photo"
+              onClick={() => setQueued(queued.filter((_, j) => j !== i))}
+              className="absolute right-1 top-1 rounded-md bg-white/90 p-1 text-red-700"
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
+        ))}
+        {count < MAX_EXTRA_PHOTOS ? (
+          <label className="flex aspect-square cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-border text-muted-foreground transition hover:border-brand-500 hover:text-brand-700">
+            {busy === "adding" ? <Loader2 className="size-5 animate-spin" /> : <Plus className="size-5" />}
+            <span className="mt-1 text-[11px] font-medium">Add photos</span>
+            <input
+              type="file"
+              multiple
+              accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,.heic,.heif"
+              className="sr-only"
+              disabled={Boolean(busy)}
+              onChange={(e) => {
+                pick(e.target.files)
+                e.target.value = ""
+              }}
+            />
+          </label>
+        ) : null}
+      </div>
+    </div>
+  )
+}
 
 type FormState = {
   name: string
@@ -42,6 +202,7 @@ function ProductForm({
   onSaved,
   onDeleted,
   onCategoryCreated,
+  onPhotosChanged,
 }: {
   product: Product | null
   categories: Category[]
@@ -49,7 +210,11 @@ function ProductForm({
   onSaved: (p: Product, isNew: boolean) => void
   onDeleted: (id: number) => void
   onCategoryCreated: (c: Category) => void
+  onPhotosChanged: (p: Product) => void
 }) {
+  // Photo changes on an existing product save straight away, so track the latest copy here.
+  const [current, setCurrent] = useState<Product | null>(product)
+  const [queuedPhotos, setQueuedPhotos] = useState<File[]>([])
   const [form, setForm] = useState<FormState>(
     product
       ? {
@@ -130,7 +295,9 @@ function ProductForm({
         categoryId: form.categoryId ? Number(form.categoryId) : null,
         imageFile: form.imageFile,
       }
-      const saved = product ? await updateProduct(product.id, payload) : await createProduct(payload)
+      let saved = product ? await updateProduct(product.id, payload) : await createProduct(payload)
+      // New product: upload the extra photos chosen before it existed.
+      for (const f of queuedPhotos) saved = await addProductPhoto(saved.id, f)
       onSaved(saved, !product)
       toast.success(product ? "Product updated" : "Product added to the store")
     } catch (err) {
@@ -151,7 +318,7 @@ function ProductForm({
     }
   }
 
-  const imageSrc = preview || product?.image || null
+  const imageSrc = preview || current?.image || null
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={onClose} role="dialog" aria-modal="true">
@@ -210,6 +377,16 @@ function ProductForm({
             with the product centred looks best.
           </p>
 
+          <MorePhotos
+            product={current}
+            queued={queuedPhotos}
+            setQueued={setQueuedPhotos}
+            onChanged={(p) => {
+              setCurrent(p)
+              onPhotosChanged(p)
+            }}
+          />
+
           <label className="block text-sm font-medium">
             Name
             <input value={form.name} onChange={(e) => set({ name: e.target.value })} className={cn(adminField, "mt-1.5")} placeholder="e.g. Ofada rice (50kg bag)" required />
@@ -221,11 +398,7 @@ function ProductForm({
               <div className="mt-1.5 flex gap-2">
                 <select value={form.categoryId} onChange={(e) => set({ categoryId: e.target.value })} className={cn(adminField, "capitalize")}>
                   <option value="">No category</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
+                  <CategoryOptions categories={categories} />
                 </select>
                 <Button type="button" variant="outline" className="h-10 shrink-0" onClick={() => setNewCategory("")}>
                   <Plus className="size-4" /> New
@@ -328,7 +501,7 @@ function ProductsView() {
   const visible = useMemo(() => {
     const needle = q.trim().toLowerCase()
     return (products ?? []).filter((p) => {
-      if (category !== "all" && String(p.category?.id ?? "none") !== category) return false
+      if (category !== "all" && String(p.category?.id ?? "none") !== category && String(p.category?.parent?.id ?? "") !== category) return false
       if (stockFilter === "low" && !(p.quantity > 0 && p.quantity <= LOW)) return false
       if (stockFilter === "out" && p.quantity > 0) return false
       return !needle || p.name.toLowerCase().includes(needle) || p.description?.toLowerCase().includes(needle)
@@ -356,11 +529,7 @@ function ProductsView() {
         </label>
         <select value={category} onChange={(e) => setCategory(e.target.value)} className={cn(adminField, "capitalize md:w-48")} aria-label="Category">
           <option value="all">All categories</option>
-          {categories.map((c) => (
-            <option key={c.id} value={String(c.id)}>
-              {c.name}
-            </option>
-          ))}
+          <CategoryOptions categories={categories} />
           <option value="none">No category</option>
         </select>
         <select value={stockFilter} onChange={(e) => setStockFilter(e.target.value)} className={cn(adminField, "md:w-40")} aria-label="Stock">
@@ -391,7 +560,7 @@ function ProductsView() {
                 </div>
                 <div className="p-4">
                   <p className="truncate font-semibold capitalize group-hover:text-brand-700">{p.name}</p>
-                  <p className="text-xs capitalize text-muted-foreground">{p.category?.name ?? "No category"}</p>
+                  <p className="text-xs capitalize text-muted-foreground">{categoryLabel(p.category) || "No category"}</p>
                   <div className="mt-3 flex items-baseline justify-between">
                     <span className="font-semibold tabular-nums">{formatNaira(Number(p.price))}</span>
                     <span className="text-xs text-muted-foreground">{p.quantity} in stock</span>
@@ -419,6 +588,7 @@ function ProductsView() {
           categories={categories}
           onClose={() => openForm(null)}
           onCategoryCreated={(c) => setCategories((prev) => [...prev, c].sort((a, b) => a.name.localeCompare(b.name)))}
+          onPhotosChanged={(p) => setProducts((prev) => (prev ?? []).map((x) => (x.id === p.id ? p : x)))}
           onSaved={(saved, isNew) => {
             setProducts((prev) => (isNew ? [saved, ...(prev ?? [])] : (prev ?? []).map((p) => (p.id === saved.id ? saved : p))))
             openForm(null)
