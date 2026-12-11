@@ -30,11 +30,15 @@ if (apiBase) {
 }
 
 const nextConfig: NextConfig = {
+  // Built as plain HTML/JS files (`out/`) and uploaded to Namecheap shared hosting.
+  output: "export",
+  trailingSlash: true,
   images: {
     remotePatterns: [{ protocol: "https", hostname: "images.unsplash.com" }, ...mediaHosts],
     // Modern formats are served automatically to browsers that support them.
     formats: ["image/avif", "image/webp"],
-    unoptimized: process.env.NODE_ENV === "development",
+    // No image server on static hosting: photos are resized on upload by the backend instead.
+    unoptimized: true,
     dangerouslyAllowLocalIP: apiIsLocal,
   },
 }

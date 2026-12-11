@@ -159,7 +159,7 @@ export default function Home() {
                     ))
                   : featured.slice(0, 4).map((p) => (
                       <li key={p.id}>
-                        <Link href={`/products/${p.id}`} className="group flex items-center gap-4 py-3.5">
+                        <Link href={`/product/?id=${p.id}`} className="group flex items-center gap-4 py-3.5">
                           <span className="relative size-12 shrink-0 overflow-hidden rounded-xl bg-brand-50">
                             <ProductImage src={p.image} alt="" sizes="48px" />
                           </span>

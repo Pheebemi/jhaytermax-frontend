@@ -1,8 +1,8 @@
 "use client"
 
 import Link from "next/link"
-import { useParams, useRouter } from "next/navigation"
-import { useEffect, useState } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
+import { Suspense, useEffect, useState } from "react"
 import { ChevronRight, Minus, PackageCheck, Plus, ShieldCheck, ShoppingBasket, Truck } from "lucide-react"
 import { toast } from "sonner"
 
@@ -18,9 +18,17 @@ const assurances = [
   { icon: PackageCheck, title: "Secure payment", text: "Pay safely through Paystack." },
 ]
 
+// Product pages live at /product/?id=123 so the shop can be hosted as plain files.
 export default function ProductDetailPage() {
-  const params = useParams()
-  const id = String(params.id)
+  return (
+    <Suspense fallback={<main className="mx-auto min-h-[60vh] max-w-6xl px-5 pt-10 sm:px-6" />}>
+      <ProductFromQuery />
+    </Suspense>
+  )
+}
+
+function ProductFromQuery() {
+  const id = useSearchParams().get("id") ?? ""
   // Keyed by id so moving to a related product starts fresh (loading state, quantity).
   return <ProductDetail key={id} id={id} />
 }
@@ -35,7 +43,8 @@ function ProductDetail({ id }: { id: string }) {
   const [qty, setQty] = useState(1)
 
   useEffect(() => {
-    fetchProduct(id)
+    const request = /^\d+$/.test(id) ? fetchProduct(id) : Promise.reject(new Error("We couldn't find that product."))
+    request
       .then((data) => {
         setProduct(data)
         return fetchProducts().then((all) =>

@@ -51,13 +51,13 @@ export default function CartPage() {
           <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border/70 bg-white">
             {state.items.map((item) => (
               <li key={item.id} className="flex gap-4 p-4 sm:gap-5 sm:p-5">
-                <Link href={`/products/${item.id}`} className="relative size-24 shrink-0 overflow-hidden rounded-xl bg-brand-50 sm:size-28">
+                <Link href={`/product/?id=${item.id}`} className="relative size-24 shrink-0 overflow-hidden rounded-xl bg-brand-50 sm:size-28">
                   <ProductImage src={item.image} alt={item.name} sizes="112px" />
                 </Link>
                 <div className="flex min-w-0 flex-1 flex-col">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <Link href={`/products/${item.id}`} className="font-display text-lg font-semibold capitalize text-foreground hover:text-brand-700">
+                      <Link href={`/product/?id=${item.id}`} className="font-display text-lg font-semibold capitalize text-foreground hover:text-brand-700">
                         {item.name}
                       </Link>
                       {item.metric ? <p className="text-sm capitalize text-muted-foreground">{item.metric}</p> : null}

@@ -72,7 +72,7 @@ export function ProductCard({ product, priority }: { product: Product; priority?
   const inCart = quantityOf(String(product.id))
   const soldOut = Number(product.quantity) <= 0
   const lowStock = !soldOut && Number(product.quantity) <= LOW_STOCK
-  const href = `/products/${product.id}`
+  const href = `/product/?id=${product.id}`
 
   const handleAdd = () => {
     addItem(toCartItem(product))

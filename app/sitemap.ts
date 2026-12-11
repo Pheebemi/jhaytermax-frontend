@@ -4,7 +4,8 @@ import { site } from "@/lib/site"
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000"
 
-export const revalidate = 3600
+// Built once with the site (static hosting); rebuild to refresh the product list.
+export const dynamic = "force-static"
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const pages: MetadataRoute.Sitemap = ["", "/products", "/contact", "/refunds", "/terms", "/privacy", "/track"].map((path) => ({
@@ -13,11 +14,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: path === "" ? 1 : path === "/products" ? 0.9 : 0.4,
   }))
   try {
-    const res = await fetch(`${API_BASE}/api/products/`, { next: { revalidate: 3600 } })
+    const res = await fetch(`${API_BASE}/api/products/`, { cache: "force-cache" })
     const products: Array<{ id: number; updated_at?: string }> = res.ok ? await res.json() : []
     for (const p of Array.isArray(products) ? products : []) {
       pages.push({
-        url: `${site.url}/products/${p.id}`,
+        url: `${site.url}/product/?id=${p.id}`,
         lastModified: p.updated_at ? new Date(p.updated_at) : undefined,
         changeFrequency: "weekly",
         priority: 0.8,
