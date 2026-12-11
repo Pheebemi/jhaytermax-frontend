@@ -1,6 +1,8 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { Clock, Mail, MapPin, MessageCircle, PackageSearch, Phone } from "lucide-react"
+import { Clock, Mail, MapPin, PackageSearch, Phone } from "lucide-react"
+
+import { FacebookIcon, InstagramIcon, WhatsAppIcon } from "@/components/social-icons"
 
 import { site } from "@/lib/site"
 
@@ -10,18 +12,27 @@ export const metadata: Metadata = {
 }
 
 export default function ContactPage() {
+  const sameNumber = site.phone.replace(/\D/g, "") === site.whatsapp
   const methods = [
     site.whatsapp && {
-      icon: MessageCircle,
+      icon: WhatsAppIcon,
       label: "WhatsApp",
-      value: `+${site.whatsapp}`,
+      value: sameNumber ? site.phone : `+${site.whatsapp}`,
       href: `https://wa.me/${site.whatsapp}`,
       hint: "Quickest for order questions",
     },
     site.phone && { icon: Phone, label: "Call us", value: site.phone, href: `tel:${site.phone.replace(/\s/g, "")}`, hint: site.hours },
     site.email && { icon: Mail, label: "Email", value: site.email, href: `mailto:${site.email}`, hint: "We reply within one working day" },
+    site.social.facebook && { icon: FacebookIcon, label: "Facebook", value: "Jhaytermax Limited", href: site.social.facebook, hint: "Follow for new stock and offers" },
+    site.social.instagram && { icon: InstagramIcon, label: "Instagram", value: "@jhaytermax", href: site.social.instagram, hint: "Photos of fresh arrivals" },
     site.address && { icon: MapPin, label: "Address", value: site.address, href: null, hint: null },
-  ].filter(Boolean) as Array<{ icon: typeof Phone; label: string; value: string; href: string | null; hint: string | null }>
+  ].filter(Boolean) as Array<{
+    icon: React.ComponentType<{ className?: string }>
+    label: string
+    value: string
+    href: string | null
+    hint: string | null
+  }>
 
   return (
     <main className="mx-auto max-w-4xl px-5 pt-8 sm:px-6 sm:pt-12">

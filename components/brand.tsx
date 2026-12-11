@@ -5,17 +5,16 @@ import { cn } from "@/lib/utils"
 
 /*
  * Jhaytermax Limited brand assets (public/brand):
- *   logo-horizontal(-light).png  JT mark + JHAYTERMAX LIMITED, side by side
- *   logo-stacked(-light).png     JT mark above the name
- *   logo-mark(-light).png        JT monogram only
+ *   logo-stacked(-light).png     OFFICIAL logo: JT mark with JHAYTERMAX LIMITED underneath
+ *   logo-mark(-light).png        JT monogram only (icons, placeholders)
  *   pattern(-light).png          leaf-circuit texture
  * The "-light" versions are for dark backgrounds (green turned cream, gold lifted).
  */
 
-/** Horizontal logo linking home. Used in the header, footer and admin sidebar. */
+/** The official (stacked) logo linking home. Used in the header, footer and admin sidebar. */
 const LOCKUP_SIZE = {
-  md: "h-11 w-auto sm:h-12",
-  lg: "h-14 w-auto sm:h-16",
+  md: "h-12 w-auto sm:h-14",
+  lg: "h-24 w-auto sm:h-28",
 } as const
 
 export function BrandMark({
@@ -32,10 +31,10 @@ export function BrandMark({
   return (
     <Link href="/" className={cn("inline-flex shrink-0 items-center", className)} aria-label="Jhaytermax Limited, home">
       <Image
-        src={inverted ? "/brand/logo-horizontal-light.png" : "/brand/logo-horizontal.png"}
+        src={inverted ? "/brand/logo-stacked-light.png" : "/brand/logo-stacked.png"}
         alt="Jhaytermax Limited"
-        width={1400}
-        height={371}
+        width={1000}
+        height={661}
         priority={priority}
         className={LOCKUP_SIZE[size]}
       />

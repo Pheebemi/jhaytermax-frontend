@@ -1,6 +1,10 @@
 import Link from "next/link"
 
+import { Mail, Phone } from "lucide-react"
+
 import { BrandMark } from "@/components/brand"
+import { SocialLinks } from "@/components/social-icons"
+import { site } from "@/lib/site"
 
 const columns = [
   {
@@ -40,6 +44,19 @@ export function SiteFooter() {
             Good food, honestly sourced. We bring the harvest from trusted farms to your kitchen, shop or
             business, with fair prices and careful handling.
           </p>
+          <ul className="space-y-1.5 text-sm">
+            <li>
+              <a href={`tel:${site.phone.replace(/\s/g, "")}`} className="inline-flex items-center gap-2 hover:text-cream">
+                <Phone className="size-4 text-harvest-300" /> {site.phone}
+              </a>
+            </li>
+            <li>
+              <a href={`mailto:${site.email}`} className="inline-flex items-center gap-2 hover:text-cream">
+                <Mail className="size-4 text-harvest-300" /> {site.email}
+              </a>
+            </li>
+          </ul>
+          <SocialLinks tone="dark" whatsapp={site.whatsapp} facebook={site.social.facebook} instagram={site.social.instagram} />
         </div>
         {columns.map((col) => (
           <div key={col.title}>
