@@ -6,16 +6,16 @@ export const ORDER_STEPS: Array<{ status: OrderStatus; label: string; hint: stri
   { status: "pending", label: "Order placed", hint: "We've received your order." },
   { status: "confirmed", label: "Confirmed", hint: "Payment received and order confirmed." },
   { status: "processing", label: "Being packed", hint: "We're preparing your items." },
-  { status: "shipped", label: "Out for delivery", hint: "A rider is on the way to you." },
-  { status: "delivered", label: "Delivered", hint: "Enjoy! Thanks for shopping with us." },
+  { status: "shipped", label: "On the way", hint: "Heading to your pickup point. We'll call you when it arrives." },
+  { status: "delivered", label: "Picked up", hint: "Enjoy! Thanks for shopping with us." },
 ]
 
 export const STATUS_LABEL: Record<string, string> = {
   pending: "Awaiting payment",
   confirmed: "Confirmed",
   processing: "Being packed",
-  shipped: "Out for delivery",
-  delivered: "Delivered",
+  shipped: "On the way",
+  delivered: "Picked up",
   cancelled: "Cancelled",
 }
 

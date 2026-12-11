@@ -27,7 +27,7 @@ const columns = [
     title: "Help",
     links: [
       { href: "/contact", label: "Contact us" },
-      { href: "/refunds", label: "Delivery & refunds" },
+      { href: "/refunds", label: "Pickup & refunds" },
       { href: "/terms", label: "Terms of service" },
       { href: "/privacy", label: "Privacy policy" },
     ],

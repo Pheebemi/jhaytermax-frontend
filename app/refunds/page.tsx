@@ -4,22 +4,22 @@ import Link from "next/link"
 
 import { LegalPage } from "@/components/legal-page"
 
-export const metadata: Metadata = { title: "Delivery & refunds", description: "Delivery, returns and refunds at Jhaytermax Limited." }
+export const metadata: Metadata = { title: "Pickup & refunds", description: "Pickup, returns and refunds at Jhaytermax Limited." }
 
 export default function RefundsPage() {
   return (
-    <LegalPage eyebrow="Help" title="Delivery & refunds" intro="What to expect when your order arrives, and what happens if something isn’t right.">
+    <LegalPage eyebrow="Help" title="Pickup & refunds" intro="How you collect your order, and what happens if something isn’t right.">
       <section>
-        <h2>Delivery</h2>
+        <h2>Pickup</h2>
         <ul>
-          <li>We deliver to the states and areas listed at checkout. The delivery fee for your area is shown before you pay.</li>
+          <li>We don’t deliver to doorsteps yet. We send your order to the pickup point in your town (usually where the vehicles stop), chosen at checkout. The fee for your town is shown before you pay.</li>
           <li>We start preparing your order once payment is confirmed. You can follow its progress on the <Link href="/track">order tracking page</Link>.</li>
-          <li>Our rider will call the phone number on your order. Please make sure someone can receive it.</li>
+          <li>We’ll call the phone number on your order when it arrives. Please collect it promptly, as fresh produce can’t wait long.</li>
         </ul>
       </section>
       <section>
         <h2>Check your order on arrival</h2>
-        <p>Please check your items when they arrive. Fresh produce is perishable, so tell us about any problem within <strong>24 hours of delivery</strong>, with photos if possible.</p>
+        <p>Please check your items when they arrive. Fresh produce is perishable, so tell us about any problem within <strong>24 hours of pickup</strong>, with photos if possible.</p>
       </section>
       <section>
         <h2>Refunds</h2>

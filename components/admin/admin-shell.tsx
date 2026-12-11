@@ -22,28 +22,28 @@ import { ensureProfileWithRefresh, getTokens, logoutAndRedirect, type UserProfil
 import { cn } from "@/lib/utils"
 
 const nav = [
-  { href: "/admin", label: "Overview", icon: LayoutDashboard },
-  { href: "/admin/orders", label: "Orders", icon: Package },
-  { href: "/admin/products", label: "Products", icon: ShoppingBag },
-  { href: "/admin/categories", label: "Categories", icon: Tags },
-  { href: "/admin/delivery", label: "Delivery areas", icon: Truck },
-  { href: "/admin/payments", label: "Payment settings", icon: Landmark },
+  { href: "/blue", label: "Overview", icon: LayoutDashboard },
+  { href: "/blue/orders", label: "Orders", icon: Package },
+  { href: "/blue/products", label: "Products", icon: ShoppingBag },
+  { href: "/blue/categories", label: "Categories", icon: Tags },
+  { href: "/blue/delivery", label: "Pickup towns", icon: Truck },
+  { href: "/blue/payments", label: "Payment settings", icon: Landmark },
 ]
 
 export function isAdminProfile(me: UserProfile) {
   return me.role === "admin" || Boolean(me.is_staff) || Boolean(me.is_superuser)
 }
 
-/** Wraps every /admin page: checks the visitor is an admin once, then shows the sidebar. */
+/** Wraps every /blue page: checks the visitor is an admin once, then shows the sidebar. */
 export function AdminShell({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname() ?? "/admin"
+  const pathname = (usePathname() ?? "/blue").replace(/\/+$/, "") || "/blue"
   const router = useRouter()
   const [me, setMe] = useState<UserProfile | null>(null)
   const [open, setOpen] = useState(false)
 
   useEffect(() => {
     const toLogin = (reason?: string) =>
-      router.replace(`/admin/login?next=${encodeURIComponent(pathname)}${reason ? `&reason=${reason}` : ""}`)
+      router.replace(`/blue/login?next=${encodeURIComponent(pathname)}${reason ? `&reason=${reason}` : ""}`)
     if (!getTokens()) {
       toLogin()
       return
@@ -67,7 +67,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     )
   }
 
-  const isActive = (href: string) => (href === "/admin" ? pathname === "/admin" : pathname.startsWith(href))
+  const isActive = (href: string) => (href === "/blue" ? pathname === "/blue" : pathname.startsWith(href))
 
   const sidebar = (
     <div className="flex h-full flex-col">
@@ -100,7 +100,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           View store
         </Link>
         <button
-          onClick={() => logoutAndRedirect(router, "/admin/login?reason=signed-out")}
+          onClick={() => logoutAndRedirect(router, "/blue/login?reason=signed-out")}
           className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-cream/65 hover:bg-white/6 hover:text-cream"
         >
           <LogOut className="size-4" />

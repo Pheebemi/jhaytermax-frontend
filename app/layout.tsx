@@ -22,7 +22,7 @@ const fraunces = Fraunces({
 });
 
 const description =
-  "Shop rice, grains, tubers and fresh produce directly from trusted farms. Fair prices, careful handling and reliable delivery across Nigeria.";
+  "Shop rice, grains, tubers and fresh produce directly from trusted farms. Fair prices, careful handling and reliable dispatch to towns across Nigeria.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(site.url),

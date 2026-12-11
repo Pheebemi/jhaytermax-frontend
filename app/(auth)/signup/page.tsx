@@ -35,7 +35,7 @@ export default function SignupPage() {
       storeTokens(tokens)
       const profile = await meApi(tokens.access)
       toast.success("Your account is ready", { description: "Welcome to Jhaytermax." })
-      router.push(nextPath() ?? (profile.role === "admin" ? "/admin" : "/buyer"))
+      router.push(nextPath() ?? (profile.role === "admin" ? "/blue" : "/buyer"))
     } catch (err: any) {
       toast.error("We couldn't create your account", {
         description: err?.message?.toLowerCase().includes("exist")

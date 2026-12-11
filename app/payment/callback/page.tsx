@@ -104,7 +104,7 @@ function PaymentCallbackContent() {
             <p className="mt-6 rounded-2xl border border-border bg-white px-5 py-4 text-sm text-muted-foreground">
               Your order number is <span className="font-mono text-base font-semibold text-foreground">{orderRef}</span>.
               <br />
-              Keep it handy to track your delivery.
+              Keep it handy to track your order.
             </p>
           ) : null}
           <div className="mt-8 flex flex-wrap justify-center gap-3">

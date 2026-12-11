@@ -545,11 +545,11 @@ export async function fetchAllLocations(): Promise<Location[]> {
   if (!res.ok) throw new Error("Failed to load delivery areas")
   return res.json()
 }
-export const createLocation = (data: { state_id: number; name: string; delivery_fee: string; is_active?: boolean }) =>
+export const createLocation = (data: { state_id: number; name: string; pickup_point?: string; delivery_fee: string; is_active?: boolean }) =>
   adminWrite<Location>("/api/orders/locations/", "POST", data)
 export const updateLocation = (
   id: number,
-  data: Partial<{ state_id: number; name: string; delivery_fee: string; is_active: boolean }>
+  data: Partial<{ state_id: number; name: string; pickup_point: string; delivery_fee: string; is_active: boolean }>
 ) => adminWrite<Location>(`/api/orders/locations/${id}/`, "PATCH", data)
 export const deleteLocation = (id: number) => adminWrite<void>(`/api/orders/locations/${id}/`, "DELETE")
 
@@ -568,6 +568,8 @@ export type Location = {
   state: State
   state_id: number
   name: string
+  /** Where customers collect orders in this town, e.g. "Ojota motor park". */
+  pickup_point: string
   delivery_fee: string
   is_active: boolean
 }

@@ -108,7 +108,7 @@ export default function AdminOverviewPage() {
               <RefreshCw className="size-3.5" /> Refresh
             </Button>
             <Button asChild size="sm" className="gap-1.5">
-              <Link href="/admin/products?new=1">
+              <Link href="/blue/products?new=1">
                 <Plus className="size-3.5" /> Add product
               </Link>
             </Button>
@@ -118,7 +118,7 @@ export default function AdminOverviewPage() {
 
       {stats.payments_to_review > 0 ? (
         <Link
-          href="/admin/orders?payment=review"
+          href="/blue/orders?payment=review"
           className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-globe/30 bg-[oklch(0.97_0.02_258)] px-5 py-4 transition hover:border-globe/60"
         >
           <span className="flex items-center gap-3">
@@ -143,21 +143,21 @@ export default function AdminOverviewPage() {
         <Kpi
           label="Ready to pack & send"
           value={stats.to_fulfil}
-          hint={`${stats.out_for_delivery} out for delivery`}
-          href="/admin/orders?status=confirmed"
+          hint={`${stats.out_for_delivery} on the way to pickup`}
+          href="/blue/orders?status=confirmed"
         />
         <Kpi
           label="Awaiting payment"
           value={stats.awaiting_payment}
           hint="Placed but not paid yet"
-          href="/admin/orders?status=pending"
+          href="/blue/orders?status=pending"
           tone={stats.awaiting_payment ? "warn" : undefined}
         />
         <Kpi
           label="Orders today"
           value={stats.orders_today}
           hint={`${stats.orders_total} total · ${stats.guest_orders} by guests`}
-          href="/admin/orders"
+          href="/blue/orders"
         />
       </section>
 
@@ -229,7 +229,7 @@ export default function AdminOverviewPage() {
           <ul className="mt-4 space-y-3">
             {statusOrder.map((s) => (
               <li key={s}>
-                <Link href={`/admin/orders?status=${s}`} className="group block">
+                <Link href={`/blue/orders?status=${s}`} className="group block">
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-foreground group-hover:text-brand-700">{STATUS_LABEL[s]}</span>
                     <span className="font-semibold tabular-nums">{stats.by_status[s]}</span>
@@ -251,7 +251,7 @@ export default function AdminOverviewPage() {
         <div className={adminCard}>
           <div className="flex items-center justify-between p-5 pb-3">
             <h2 className="font-semibold text-foreground">Latest orders</h2>
-            <Link href="/admin/orders" className="inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:text-brand-900">
+            <Link href="/blue/orders" className="inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:text-brand-900">
               All orders <ArrowRight className="size-3.5" />
             </Link>
           </div>
@@ -259,7 +259,7 @@ export default function AdminOverviewPage() {
             <ul className="divide-y divide-border">
               {recent.map((o) => (
                 <li key={o.id}>
-                  <Link href={`/admin/orders?open=${o.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 hover:bg-muted/50">
+                  <Link href={`/blue/orders?open=${o.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 hover:bg-muted/50">
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{o.customer_name || o.buyer_username || "Customer"}</span>
                       <span className="text-xs text-muted-foreground">
@@ -292,7 +292,7 @@ export default function AdminOverviewPage() {
             <ul className="mt-3 divide-y divide-border">
               {stats.low_stock.map((p) => (
                 <li key={p.id}>
-                  <Link href={`/admin/products?edit=${p.id}`} className="flex items-center justify-between gap-3 py-2.5 hover:text-brand-700">
+                  <Link href={`/blue/products?edit=${p.id}`} className="flex items-center justify-between gap-3 py-2.5 hover:text-brand-700">
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-medium capitalize">{p.name}</span>
                       <span className="text-xs capitalize text-muted-foreground">{p.category ?? "No category"}</span>

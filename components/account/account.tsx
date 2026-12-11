@@ -27,7 +27,7 @@ export function useAccount() {
     ensureProfileWithRefresh()
       .then((profile) => {
         if (profile.role === "admin" || profile.is_staff || profile.is_superuser) {
-          router.replace("/admin")
+          router.replace("/blue")
           return
         }
         setMe(profile)

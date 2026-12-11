@@ -28,7 +28,7 @@ export default function LoginPage() {
       const profile = await meApi(tokens.access)
       const isAdmin = profile.role === "admin" || profile.is_staff || profile.is_superuser
       toast.success(`Welcome back, ${profile.username}`)
-      router.push(nextPath() ?? (isAdmin ? "/admin" : "/buyer"))
+      router.push(nextPath() ?? (isAdmin ? "/blue" : "/buyer"))
     } catch (err: any) {
       toast.error("We couldn't sign you in", {
         description: err?.message?.includes("credentials") || err?.message?.includes("active account")

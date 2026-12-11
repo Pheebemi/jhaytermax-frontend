@@ -8,7 +8,7 @@ import { site } from "@/lib/site"
 
 export const metadata: Metadata = {
   title: "Contact us",
-  description: "Get in touch with Jhaytermax Limited about an order, delivery or bulk purchase.",
+  description: "Get in touch with Jhaytermax Limited about an order, pickup or bulk purchase.",
 }
 
 export default function ContactPage() {
@@ -39,7 +39,7 @@ export default function ContactPage() {
       <p className="text-sm font-semibold uppercase tracking-[0.14em] text-harvest-700">Contact</p>
       <h1 className="mt-2 font-display text-4xl font-semibold text-brand-950 sm:text-5xl">We’re here to help</h1>
       <p className="mt-3 max-w-xl text-lg text-foreground/70">
-        Questions about an order, delivery, or buying in bulk for your shop or business? Reach us any of these ways.
+        Questions about an order, pickup, or buying in bulk for your shop or business? Reach us any of these ways.
       </p>
 
       <div className="mt-10 grid gap-4 sm:grid-cols-2">

@@ -107,7 +107,7 @@ export default function AdminPaymentsPage() {
             <h2 className="font-semibold">Bank transfer (manual)</h2>
             <p className="text-sm text-muted-foreground">
               Customers transfer to these accounts and upload a receipt. You approve it in{" "}
-              <Link href="/admin/orders?payment=review" className="font-medium text-brand-700 hover:underline">Orders</Link>.
+              <Link href="/blue/orders?payment=review" className="font-medium text-brand-700 hover:underline">Orders</Link>.
             </p>
           </div>
           <span

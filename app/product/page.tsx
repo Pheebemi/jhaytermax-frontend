@@ -14,7 +14,7 @@ import { fetchProduct, fetchProducts, type Product } from "@/lib/auth"
 
 const assurances = [
   { icon: ShieldCheck, title: "Quality-checked", text: "Inspected and packed before it leaves us." },
-  { icon: Truck, title: "Delivered to you", text: "Delivery fee shown at checkout, by location." },
+  { icon: Truck, title: "Sent to your town", text: "Pick up where the vehicles stop. Fee shown at checkout." },
   { icon: PackageCheck, title: "Secure payment", text: "Pay safely through Paystack." },
 ]
 

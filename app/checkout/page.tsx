@@ -3,11 +3,10 @@
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { ArrowLeft, CreditCard, Landmark, Loader2, Lock, Truck } from "lucide-react"
+import { ArrowLeft, CreditCard, Landmark, Loader2, Lock, MapPin, UserRound } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useCart } from "@/components/cart-context"
 import { formatNaira } from "@/lib/currency"
@@ -29,8 +28,8 @@ import { cn } from "@/lib/utils"
 
 const CONTACT_KEY = "jhaytermax-contact"
 
-/** "₦2,500", or "Free delivery" when the admin set the fee to 0. */
-function deliveryLabel(fee: string | number, free = "Free delivery") {
+/** "₦2,500", or "Free" when the admin set the fee to 0. */
+function deliveryLabel(fee: string | number, free = "Free") {
   return Number(fee) > 0 ? formatNaira(Number(fee)) : free
 }
 
@@ -43,9 +42,9 @@ export default function CheckoutPage() {
   const [locations, setLocations] = useState<Location[]>([])
   const [selectedStateId, setSelectedStateId] = useState<number | null>(null)
   const [selectedLocationId, setSelectedLocationId] = useState<number | null>(null)
-  const [detailedAddress, setDetailedAddress] = useState("")
   const [notes, setNotes] = useState("")
-  const [signedIn, setSignedIn] = useState(false)
+  // Orders need an account: "checking" until we know, then "in" or "out".
+  const [auth, setAuth] = useState<"checking" | "in" | "out">("checking")
   const [contact, setContact] = useState({ name: "", email: "", phone: "" })
 
   // Pre-fill contact details: from the account if signed in, else from this device's last order.
@@ -57,19 +56,19 @@ export default function CheckoutPage() {
       /* ignore */
     }
     if (!getTokens()) {
-      setContact((c) => ({ ...c, ...saved }))
+      Promise.resolve().then(() => setAuth("out"))
       return
     }
     ensureProfileWithRefresh()
       .then((me) => {
-        setSignedIn(true)
+        setAuth("in")
         setContact((c) => ({
           name: c.name || saved.name || "",
           email: c.email || me.email || saved.email || "",
           phone: c.phone || saved.phone || "",
         }))
       })
-      .catch(() => setContact((c) => ({ ...c, ...saved })))
+      .catch(() => setAuth("out"))
   }, [])
 
   useEffect(() => {
@@ -77,8 +76,8 @@ export default function CheckoutPage() {
       try {
         const s = await fetchStates()
         setStates(s)
-      } catch (err: any) {
-        toast.error("Failed to load states", { description: err?.message })
+      } catch (err) {
+        toast.error("Failed to load states", { description: (err as Error)?.message })
       } finally {
         setStatesLoaded(true)
       }
@@ -93,8 +92,8 @@ export default function CheckoutPage() {
           const l = await fetchLocations(selectedStateId)
           setLocations(l)
           setSelectedLocationId(null) // Reset location when state changes
-        } catch (err: any) {
-          toast.error("Failed to load locations", { description: err?.message })
+        } catch (err) {
+          toast.error("Failed to load pickup towns", { description: (err as Error)?.message })
         }
       }
       load()
@@ -159,7 +158,7 @@ export default function CheckoutPage() {
     }
 
     if (!selectedStateId || !selectedLocationId) {
-      toast.error("Please select a state and area for delivery")
+      toast.error("Please choose the state and town where you'll pick up your order")
       return
     }
 
@@ -176,7 +175,6 @@ export default function CheckoutPage() {
           quantity: item.quantity,
         })),
         location_id: selectedLocationId,
-        detailed_address: detailedAddress,
         notes: notes,
         customer_name: contact.name.trim(),
         customer_email: contact.email.trim(),
@@ -204,8 +202,8 @@ export default function CheckoutPage() {
         toast.success(`Order ${order.order_id} placed`, { description: "Taking you to secure payment…" })
         router.push(`/payment?order_id=${order.id}&token=${encodeURIComponent(order.access_token)}`)
       }
-    } catch (err: any) {
-      toast.error("We couldn't place your order", { description: err?.message })
+    } catch (err) {
+      toast.error("We couldn't place your order", { description: (err as Error)?.message })
     } finally {
       setLoading(false)
     }
@@ -223,6 +221,35 @@ export default function CheckoutPage() {
     )
   }
 
+  if (auth !== "in") {
+    return (
+      <main className="mx-auto max-w-xl px-5 py-20 text-center sm:px-6">
+        {auth === "checking" ? (
+          <Loader2 className="mx-auto size-6 animate-spin text-brand-600" />
+        ) : (
+          <div className="rounded-3xl border border-border/70 bg-white p-8 sm:p-10">
+            <span className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-700">
+              <UserRound className="size-7" />
+            </span>
+            <h1 className="mt-5 font-display text-3xl font-semibold text-brand-950">Sign in to check out</h1>
+            <p className="mt-3 text-muted-foreground">
+              You need a Jhaytermax account to place an order. It keeps all your orders and receipts in one place,
+              and your basket is saved while you sign in.
+            </p>
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
+              <Button asChild size="lg" className="rounded-full px-8">
+                <Link href="/login?next=/checkout">Sign in</Link>
+              </Button>
+              <Button asChild size="lg" variant="outline" className="rounded-full px-8">
+                <Link href="/signup?next=/checkout">Create an account</Link>
+              </Button>
+            </div>
+          </div>
+        )}
+      </main>
+    )
+  }
+
   const fieldClass =
     "mt-2 flex h-12 w-full rounded-xl border border-input bg-white px-4 text-sm transition focus-visible:border-brand-500 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-100 disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60"
 
@@ -236,7 +263,7 @@ export default function CheckoutPage() {
       <ol className="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground" aria-label="Checkout steps">
         <li className="text-brand-700">1. Basket ✓</li>
         <li aria-hidden>→</li>
-        <li className="font-semibold text-foreground">2. Details &amp; delivery</li>
+        <li className="font-semibold text-foreground">2. Details &amp; pickup</li>
         <li aria-hidden>→</li>
         <li>3. Payment</li>
       </ol>
@@ -244,18 +271,11 @@ export default function CheckoutPage() {
         <div className="mt-8 grid items-start gap-8 lg:grid-cols-[1fr_380px]">
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="rounded-2xl border border-border/70 bg-white p-6 sm:p-8">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h2 className="font-display text-2xl font-semibold text-foreground">Your details</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    No account needed. We’ll use these to confirm your order and reach you on delivery day.
-                  </p>
-                </div>
-                {!signedIn ? (
-                  <Link href="/login?next=/checkout" className="text-sm font-semibold text-brand-700 hover:text-brand-900">
-                    Have an account? Sign in
-                  </Link>
-                ) : null}
+              <div>
+                <h2 className="font-display text-2xl font-semibold text-foreground">Your details</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  We’ll use these to confirm your order and call you when it reaches your pickup point.
+                </p>
               </div>
               <div className="mt-6 grid gap-5 sm:grid-cols-2">
                 <div className="sm:col-span-2">
@@ -302,8 +322,11 @@ export default function CheckoutPage() {
             </div>
 
             <div className="rounded-2xl border border-border/70 bg-white p-6 sm:p-8">
-              <h2 className="font-display text-2xl font-semibold text-foreground">Where should we deliver?</h2>
-              <p className="mt-1 text-sm text-muted-foreground">Choose your state and area to see the delivery fee.</p>
+              <h2 className="font-display text-2xl font-semibold text-foreground">Where will you pick it up?</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                We don’t deliver to doorsteps yet. We send your order to the pickup point in your town (usually where
+                the vehicles stop) and call you when it arrives.
+              </p>
               <div className="mt-6 grid gap-5 sm:grid-cols-2">
                 <div>
                   <Label htmlFor="state">State</Label>
@@ -324,7 +347,7 @@ export default function CheckoutPage() {
                 </div>
 
                 <div>
-                  <Label htmlFor="location">Area</Label>
+                  <Label htmlFor="location">Town</Label>
                   <select
                     id="location"
                     value={selectedLocationId || ""}
@@ -333,7 +356,7 @@ export default function CheckoutPage() {
                     required
                     disabled={!selectedStateId || locations.length === 0}
                   >
-                    <option value="">{selectedStateId ? "Select your area" : "Choose a state first"}</option>
+                    <option value="">{selectedStateId ? "Select your town" : "Choose a state first"}</option>
                     {locations.map((location) => (
                       <option key={location.id} value={location.id}>
                         {location.name} · {deliveryLabel(location.delivery_fee)}
@@ -343,37 +366,28 @@ export default function CheckoutPage() {
                 </div>
 
                 {selectedLocation ? (
-                  <p className="flex items-center gap-2 rounded-xl bg-brand-50 px-4 py-3 text-sm text-brand-900 sm:col-span-2">
-                    <Truck className="size-4 shrink-0 text-brand-600" />
-                    <span>
-                      Delivery to <span className="font-semibold capitalize">{selectedLocation.name}</span>,{" "}
-                      {selectedLocation.state.name}:{" "}
-                      <span className="font-semibold">{deliveryLabel(selectedLocation.delivery_fee)}</span>
-                    </span>
-                  </p>
+                  <div className="flex items-start gap-3 rounded-xl bg-brand-50 px-4 py-3.5 text-sm text-brand-900 sm:col-span-2">
+                    <MapPin className="mt-0.5 size-4 shrink-0 text-brand-600" />
+                    <div>
+                      <p>
+                        Pickup in <span className="font-semibold capitalize">{selectedLocation.name}</span>,{" "}
+                        {selectedLocation.state.name} ·{" "}
+                        <span className="font-semibold">{deliveryLabel(selectedLocation.delivery_fee)}</span>
+                      </p>
+                      {selectedLocation.pickup_point ? (
+                        <p className="mt-1 text-brand-800/80">Collect at: {selectedLocation.pickup_point}</p>
+                      ) : null}
+                    </div>
+                  </div>
                 ) : statesLoaded && states.length === 0 ? (
                   <p className="rounded-xl bg-harvest-100 px-4 py-3 text-sm text-harvest-700 sm:col-span-2">
-                    We’re not taking delivery orders online just yet. Please check back soon.
+                    We’re not taking orders online just yet. Please check back soon.
                   </p>
                 ) : null}
 
                 <div className="sm:col-span-2">
-                  <Label htmlFor="detailed_address">
-                    Street address <span className="font-normal text-muted-foreground">(recommended)</span>
-                  </Label>
-                  <textarea
-                    id="detailed_address"
-                    value={detailedAddress}
-                    onChange={(e) => setDetailedAddress(e.target.value)}
-                    rows={3}
-                    className={`${fieldClass} h-auto py-3`}
-                    placeholder="House number, street, landmark. Helps our rider find you quickly."
-                  />
-                </div>
-
-                <div className="sm:col-span-2">
                   <Label htmlFor="notes">
-                    Notes for the rider <span className="font-normal text-muted-foreground">(optional)</span>
+                    Anything we should know? <span className="font-normal text-muted-foreground">(optional)</span>
                   </Label>
                   <textarea
                     id="notes"
@@ -381,7 +395,7 @@ export default function CheckoutPage() {
                     onChange={(e) => setNotes(e.target.value)}
                     rows={2}
                     className={`${fieldClass} h-auto py-3`}
-                    placeholder="e.g. Call when you're at the gate"
+                    placeholder="e.g. Call this other number when it arrives: 0803 000 0000"
                   />
                 </div>
               </div>
@@ -483,9 +497,9 @@ export default function CheckoutPage() {
                 <dd className="tabular-nums">{formatNaira(subtotal)}</dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-muted-foreground">Delivery</dt>
+                <dt className="text-muted-foreground">Delivery to pickup point</dt>
                 <dd className="tabular-nums">
-                  {selectedLocation ? deliveryLabel(selectedLocation.delivery_fee, "Free") : <span className="text-muted-foreground">Choose an area</span>}
+                  {selectedLocation ? deliveryLabel(selectedLocation.delivery_fee) : <span className="text-muted-foreground">Choose a town</span>}
                 </dd>
               </div>
               {method === "paystack" && (currentQuote?.passes_fee_to_customer || !currentQuote) ? (

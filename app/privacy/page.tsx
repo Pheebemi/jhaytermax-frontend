@@ -19,7 +19,7 @@ export default function PrivacyPage() {
       <section>
         <h2>Why we use it</h2>
         <ul>
-          <li>To process, deliver and support your order, and to confirm your payment.</li>
+          <li>To process, dispatch and support your order, and to confirm your payment.</li>
           <li>To send you emails about your order (confirmation, payment, delivery).</li>
           <li>To keep records required for accounting and tax.</li>
         </ul>
@@ -28,7 +28,7 @@ export default function PrivacyPage() {
       <section>
         <h2>Who we share it with</h2>
         <ul>
-          <li>Our delivery riders, who need your name, phone and address.</li>
+          <li>The transport partners who carry your order to your pickup point, who may need your name and phone number.</li>
           <li>Paystack, for online payments.</li>
           <li>Our hosting and email providers, who store data on our behalf.</li>
         </ul>

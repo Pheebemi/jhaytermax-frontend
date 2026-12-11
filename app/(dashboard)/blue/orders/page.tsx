@@ -18,8 +18,8 @@ const STATUS_TABS = [
   { value: "pending", label: "Awaiting payment" },
   { value: "confirmed", label: "Confirmed" },
   { value: "processing", label: "Packing" },
-  { value: "shipped", label: "Out for delivery" },
-  { value: "delivered", label: "Delivered" },
+  { value: "shipped", label: "On the way" },
+  { value: "delivered", label: "Picked up" },
   { value: "cancelled", label: "Cancelled" },
 ]
 
@@ -90,8 +90,8 @@ function StatusSelect({ order, onUpdated }: { order: Order; onUpdated: (o: Order
 
 const NEXT_STEP: Record<string, { status: string; label: string } | undefined> = {
   confirmed: { status: "processing", label: "Start packing" },
-  processing: { status: "shipped", label: "Send out for delivery" },
-  shipped: { status: "delivered", label: "Mark as delivered" },
+  processing: { status: "shipped", label: "Send to pickup point" },
+  shipped: { status: "delivered", label: "Mark as picked up" },
 }
 
 function whatsappLink(phone: string) {
@@ -361,15 +361,15 @@ function OrderDetail({
             </div>
           </section>
 
-          {/* Delivery */}
+          {/* Pickup */}
           <section>
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Delivery</h3>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pickup</h3>
             <div className="mt-2 space-y-2 text-sm">
               <p className="flex items-start gap-2">
                 <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                 <span>
-                  {order.delivery_location_name ? `${order.delivery_location_name}, ${order.delivery_location_state}` : "No area chosen"}
-                  {order.shipping_address ? <span className="block text-muted-foreground">{order.shipping_address}</span> : null}
+                  {order.delivery_location_name ? `${order.delivery_location_name}, ${order.delivery_location_state}` : "No town chosen"}
+                  {order.shipping_address ? <span className="block text-muted-foreground">Collect at: {order.shipping_address}</span> : null}
                 </span>
               </p>
               {order.notes ? (
@@ -400,7 +400,7 @@ function OrderDetail({
             </ul>
             <dl className="mt-3 space-y-1.5 text-sm">
               <div className="flex justify-between text-muted-foreground">
-                <dt>Delivery fee</dt>
+                <dt>Delivery to pickup point</dt>
                 <dd className="tabular-nums">{formatNaira(Number(order.delivery_fee))}</dd>
               </div>
               <div className="flex justify-between text-base font-semibold">
@@ -492,7 +492,7 @@ function OrdersView() {
     <div>
       <AdminPageHeader
         title="Orders"
-        description="Every order, from guests and account holders alike."
+        description="Every order placed in the shop."
         actions={
           <Button variant="outline" size="sm" className="gap-1.5" onClick={load} disabled={refreshing}>
             <RefreshCw className={cn("size-3.5", refreshing && "animate-spin")} /> Refresh

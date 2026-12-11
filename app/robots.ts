@@ -10,7 +10,7 @@ export default function robots(): MetadataRoute.Robots {
       userAgent: "*",
       allow: "/",
       // Private or per-customer pages
-      disallow: ["/admin", "/buyer", "/orders", "/checkout", "/cart", "/payment", "/track", "/reset-password"],
+      disallow: ["/buyer", "/orders", "/checkout", "/cart", "/payment", "/track", "/reset-password"],
     },
     sitemap: `${site.url}/sitemap.xml`,
   }

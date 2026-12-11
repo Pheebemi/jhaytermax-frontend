@@ -28,7 +28,7 @@ function friendlyError(message: string) {
 /** Only send staff back to admin pages after signing in. */
 function adminNext() {
   const next = nextPath()
-  return next && next.startsWith("/admin") && !next.startsWith("/admin/login") ? next : "/admin"
+  return next && next.startsWith("/blue") && !next.startsWith("/blue/login") ? next : "/blue"
 }
 
 function StaffLogin() {
@@ -99,7 +99,7 @@ function StaffLogin() {
               <ShieldCheck className="size-3.5" /> Staff only
             </p>
             <h1 className="mt-3 font-display text-3xl font-semibold text-brand-950">Admin sign in</h1>
-            <p className="mt-1.5 text-sm text-muted-foreground">Manage orders, products, categories and deliveries.</p>
+            <p className="mt-1.5 text-sm text-muted-foreground">Manage orders, products, categories and pickup towns.</p>
           </div>
 
           {notice && !error ? (
@@ -126,7 +126,7 @@ function StaffLogin() {
             </div>
           ) : (
             <form onSubmit={submit} className="mt-6 space-y-5" noValidate>
-              <Field label="Username or email" name="identifier" autoComplete="username" autoFocus required placeholder="admin" />
+              <Field label="Username or email" name="identifier" autoComplete="username" autoFocus required placeholder="Your username" />
               <Field label="Password" name="password" type="password" autoComplete="current-password" required placeholder="Your password" />
               <Button type="submit" className="h-12 w-full rounded-full text-base" disabled={loading}>
                 {loading ? <Loader2 className="size-4 animate-spin" /> : <LockKeyhole className="size-4" />}

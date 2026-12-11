@@ -11,12 +11,12 @@ export default function TermsPage() {
     <LegalPage eyebrow="Legal" title="Terms of service" intro={`These terms apply when you shop with ${site.name}. By placing an order you agree to them.`}>
       <section>
         <h2>Who we are</h2>
-        <p>{site.name} sells farm produce, grains and related goods online for delivery within Nigeria. In these terms “we” means {site.name} and “you” means the customer.</p>
+        <p>{site.name} sells farm produce, grains and related goods online, for collection at pickup points in towns across Nigeria. In these terms “we” means {site.name} and “you” means the customer.</p>
       </section>
       <section>
         <h2>Orders and prices</h2>
         <ul>
-          <li>Prices are in Nigerian Naira (₦) and are shown on each product. The delivery fee for your area is shown at checkout before you pay.</li>
+          <li>Prices are in Nigerian Naira (₦) and are shown on each product. The fee to your pickup town is shown at checkout before you pay.</li>
           <li>Your order is accepted once payment is confirmed. We may decline or cancel an order, for example if an item becomes unavailable or a price was shown in error; if you have paid, we refund you in full.</li>
           <li>Stock levels shown on the site are updated as orders are placed, but occasionally an item may sell out before we confirm your order.</li>
         </ul>
@@ -30,16 +30,16 @@ export default function TermsPage() {
         </ul>
       </section>
       <section>
-        <h2>Delivery</h2>
-        <p>We deliver to the states and areas listed at checkout. Please give an accurate address and a phone number our rider can reach you on. Delivery times are estimates and may be affected by weather, traffic or other events outside our control.</p>
+        <h2>Pickup</h2>
+        <p>We send orders to the pickup points listed at checkout; we don’t deliver to doorsteps yet. Please give a phone number we can reach you on, and collect your order promptly when we call. Arrival times are estimates and may be affected by weather, traffic or other events outside our control.</p>
       </section>
       <section>
         <h2>Returns and refunds</h2>
-        <p>See our <Link href="/refunds">delivery and refund policy</Link>.</p>
+        <p>See our <Link href="/refunds">pickup and refund policy</Link>.</p>
       </section>
       <section>
         <h2>Your account</h2>
-        <p>You can order without an account. If you create one, keep your password private; you are responsible for orders placed with it. We may suspend accounts used fraudulently.</p>
+        <p>You need a free account to place an order. Keep your password private; you are responsible for orders placed with it. We may suspend accounts used fraudulently.</p>
       </section>
       <section>
         <h2>Liability</h2>

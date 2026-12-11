@@ -34,7 +34,7 @@ const promises = [
   },
   {
     title: "Fair, upfront pricing",
-    description: "The price you see is the price you pay for the goods. Delivery is shown clearly at checkout, before you commit.",
+    description: "The price you see is the price you pay for the goods. The fee to your pickup town is shown clearly at checkout, before you commit.",
     icon: HandCoins,
   },
 ]
@@ -46,8 +46,8 @@ const steps = [
     icon: ShoppingBasket,
   },
   {
-    title: "Choose where it goes",
-    description: "Select your state and area. You'll see the delivery fee before you pay.",
+    title: "Choose your pickup town",
+    description: "We send your order to the pickup point in your town, where the vehicles stop. You'll see the fee before you pay.",
     icon: Truck,
   },
   {
@@ -310,7 +310,7 @@ export default function Home() {
           Stock up the easy way.
         </h2>
         <p className="mx-auto mt-4 max-w-xl text-lg text-foreground/70">
-          Create a free account to check out faster and follow every order from payment to delivery.
+          Create a free account to order and follow every order from payment to pickup.
         </p>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
           <Button asChild size="lg" className="rounded-full px-7">
