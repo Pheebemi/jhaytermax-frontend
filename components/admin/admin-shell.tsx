@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
 import {
   ExternalLink,
+  Landmark,
   LayoutDashboard,
   Loader2,
   LogOut,
@@ -26,6 +27,7 @@ const nav = [
   { href: "/admin/products", label: "Products", icon: ShoppingBag },
   { href: "/admin/categories", label: "Categories", icon: Tags },
   { href: "/admin/delivery", label: "Delivery areas", icon: Truck },
+  { href: "/admin/payments", label: "Payment settings", icon: Landmark },
 ]
 
 export function isAdminProfile(me: UserProfile) {

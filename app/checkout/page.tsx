@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { ArrowLeft, Loader2, Lock, Truck } from "lucide-react"
+import { ArrowLeft, CreditCard, Landmark, Loader2, Lock, Truck } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -15,14 +15,17 @@ import {
   createOrder,
   ensureProfileWithRefresh,
   fetchFeeQuote,
+  fetchPaymentOptions,
   fetchStates,
   fetchLocations,
   getTokens,
   type FeeQuote,
+  type PaymentOptions,
   type State,
   type Location,
 } from "@/lib/auth"
-import { saveOrder } from "@/lib/orders"
+import { manualPayHref, saveOrder } from "@/lib/orders"
+import { cn } from "@/lib/utils"
 
 const CONTACT_KEY = "jhaytermax-contact"
 
@@ -112,9 +115,21 @@ export default function CheckoutPage() {
 
   // The payment fee (Paystack's charge, paid by the customer) is worked out by the
   // backend so it always matches what the customer is actually charged.
+  const [options, setOptions] = useState<PaymentOptions | null>(null)
+  const [method, setMethod] = useState<"manual" | "paystack" | null>(null)
+  useEffect(() => {
+    fetchPaymentOptions()
+      .then((o) => {
+        setOptions(o)
+        // Default to whichever method is available, bank transfer first.
+        setMethod((m) => m ?? (o.manual.enabled ? "manual" : o.paystack.enabled ? "paystack" : null))
+      })
+      .catch(() => setOptions(null))
+  }, [])
+
   const [quote, setQuote] = useState<FeeQuote | null>(null)
   useEffect(() => {
-    if (totalAmount <= 0) return
+    if (totalAmount <= 0 || method !== "paystack") return
     let live = true
     const t = setTimeout(() => {
       fetchFeeQuote(totalAmount)
@@ -125,9 +140,9 @@ export default function CheckoutPage() {
       live = false
       clearTimeout(t)
     }
-  }, [totalAmount])
+  }, [totalAmount, method])
   const currentQuote = quote && Math.abs(quote.amount - totalAmount) < 0.01 ? quote : null
-  const paymentFee = currentQuote?.passes_fee_to_customer ? currentQuote.fee : 0
+  const paymentFee = method === "paystack" && currentQuote?.passes_fee_to_customer ? currentQuote.fee : 0
   const amountToPay = totalAmount + paymentFee
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -148,6 +163,11 @@ export default function CheckoutPage() {
       return
     }
 
+    if (!method) {
+      toast.error("Please choose how you'd like to pay")
+      return
+    }
+
     setLoading(true)
     try {
       const order = await createOrder({
@@ -161,6 +181,7 @@ export default function CheckoutPage() {
         customer_name: contact.name.trim(),
         customer_email: contact.email.trim(),
         customer_phone: contact.phone.trim(),
+        payment_method: method,
       })
 
       try {
@@ -176,8 +197,13 @@ export default function CheckoutPage() {
         createdAt: order.created_at,
       })
       clear()
-      toast.success(`Order ${order.order_id} placed`, { description: "Taking you to secure payment…" })
-      router.push(`/payment?order_id=${order.id}&token=${encodeURIComponent(order.access_token)}`)
+      if (method === "manual") {
+        toast.success(`Order ${order.order_id} placed`, { description: "Now transfer the total and upload your receipt." })
+        router.push(manualPayHref(order.id, order.access_token, order.order_id))
+      } else {
+        toast.success(`Order ${order.order_id} placed`, { description: "Taking you to secure payment…" })
+        router.push(`/payment?order_id=${order.id}&token=${encodeURIComponent(order.access_token)}`)
+      }
     } catch (err: any) {
       toast.error("We couldn't place your order", { description: err?.message })
     } finally {
@@ -361,7 +387,68 @@ export default function CheckoutPage() {
               </div>
             </div>
 
-            <Button type="submit" className="h-12 w-full rounded-full text-base" size="lg" disabled={loading}>
+            <div className="rounded-2xl border border-border/70 bg-white p-6 sm:p-8">
+              <h2 className="font-display text-2xl font-semibold text-foreground">How would you like to pay?</h2>
+              <div className="mt-5 grid gap-3" role="radiogroup" aria-label="Payment method">
+                {options === null ? (
+                  <div className="h-24 animate-pulse rounded-xl bg-muted" />
+                ) : (
+                  (
+                    [
+                      { key: "manual", icon: Landmark, ...options.manual },
+                      { key: "paystack", icon: CreditCard, ...options.paystack },
+                    ] as const
+                  ).map((opt) => {
+                    const selected = method === opt.key
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        disabled={!opt.enabled}
+                        onClick={() => setMethod(opt.key)}
+                        className={cn(
+                          "flex items-start gap-4 rounded-xl border-2 p-4 text-left transition",
+                          selected ? "border-brand-600 bg-brand-50" : "border-border hover:border-brand-300",
+                          !opt.enabled && "cursor-not-allowed opacity-60 hover:border-border"
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2",
+                            selected ? "border-brand-600" : "border-input"
+                          )}
+                        >
+                          {selected ? <span className="size-2.5 rounded-full bg-brand-600" /> : null}
+                        </span>
+                        <opt.icon className="mt-0.5 size-5 shrink-0 text-brand-700" />
+                        <span className="flex-1">
+                          <span className="flex flex-wrap items-center gap-2 font-semibold text-foreground">
+                            {opt.label}
+                            {!opt.enabled ? (
+                              <span className="rounded-full bg-harvest-100 px-2 py-0.5 text-[11px] font-semibold text-harvest-700">
+                                {opt.key === "paystack" ? "Coming soon" : "Unavailable"}
+                              </span>
+                            ) : opt.key === "manual" ? (
+                              <span className="rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-semibold text-brand-800">No fee</span>
+                            ) : null}
+                          </span>
+                          <span className="mt-0.5 block text-sm text-muted-foreground">{opt.description}</span>
+                        </span>
+                      </button>
+                    )
+                  })
+                )}
+                {options && !options.manual.enabled && !options.paystack.enabled ? (
+                  <p className="rounded-xl bg-harvest-100 px-4 py-3 text-sm text-harvest-700">
+                    We’re not taking payments online just yet. Please check back soon.
+                  </p>
+                ) : null}
+              </div>
+            </div>
+
+            <Button type="submit" className="h-12 w-full rounded-full text-base" size="lg" disabled={loading || !method}>
               {loading ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
@@ -370,7 +457,9 @@ export default function CheckoutPage() {
               ) : (
                 <>
                   <Lock className="size-4" />
-                  {`Place order & pay · ${formatNaira(amountToPay)}`}
+                  {method === "manual"
+                    ? `Place order · ${formatNaira(amountToPay)}`
+                    : `Place order & pay · ${formatNaira(amountToPay)}`}
                 </>
               )}
             </Button>
@@ -399,7 +488,7 @@ export default function CheckoutPage() {
                   {selectedLocation ? deliveryLabel(selectedLocation.delivery_fee, "Free") : <span className="text-muted-foreground">Choose an area</span>}
                 </dd>
               </div>
-              {currentQuote?.passes_fee_to_customer || !currentQuote ? (
+              {method === "paystack" && (currentQuote?.passes_fee_to_customer || !currentQuote) ? (
                 <div className="flex justify-between gap-3">
                   <dt className="text-muted-foreground">
                     Payment fee
@@ -415,9 +504,15 @@ export default function CheckoutPage() {
               <span className="font-semibold">Total to pay</span>
               <span className="text-2xl font-bold tracking-tight tabular-nums text-brand-900">{formatNaira(amountToPay)}</span>
             </div>
-            <p className="mt-3 text-xs text-muted-foreground">
-              Card payments from outside Nigeria may cost slightly more; Paystack shows the exact amount before you pay.
-            </p>
+            {method === "paystack" ? (
+              <p className="mt-3 text-xs text-muted-foreground">
+                Card payments from outside Nigeria may cost slightly more; Paystack shows the exact amount before you pay.
+              </p>
+            ) : method === "manual" ? (
+              <p className="mt-3 text-xs text-muted-foreground">
+                After placing your order you’ll see our account details. Transfer this exact amount, then upload your receipt.
+              </p>
+            ) : null}
           </aside>
         </div>
     </main>

@@ -306,7 +306,8 @@ export type OrderItem = {
 }
 
 export type OrderStatus = "pending" | "confirmed" | "processing" | "shipped" | "delivered" | "cancelled"
-export type PaymentState = "paid" | "pending" | "failed" | "unpaid"
+export type PaymentState = "paid" | "review" | "pending" | "failed" | "unpaid"
+export type PaymentMethod = "manual" | "paystack" | ""
 
 export type Order = {
   id: number
@@ -319,7 +320,10 @@ export type Order = {
   customer_email: string
   customer_phone: string
   status: string
+  payment_method: PaymentMethod
   payment_status: PaymentState
+  /** Latest bank-transfer proof (admins check it). */
+  manual_payment?: ManualPaymentInfo | null
   /** The successful payment: what the customer paid, including the payment fee. */
   payment?: {
     provider: string
@@ -374,6 +378,7 @@ export async function readError(res: Response, fallback: string): Promise<string
 export type CreatedOrder = Order & { access_token: string }
 
 export async function createOrder(data: {
+  payment_method?: "manual" | "paystack"
   items: Array<{ product_id: number; quantity: number }>
   location_id?: number | null
   detailed_address?: string
@@ -402,12 +407,35 @@ export async function updateOrderStatus(orderId: number, status: string): Promis
   return res.json()
 }
 
+export type ManualPaymentInfo = {
+  id: number
+  status: string
+  awaiting_review: boolean
+  amount: string
+  proof_url: string | null
+  proof_is_pdf: boolean
+  payer_name: string
+  customer_note: string
+  submitted_at: string
+  reviewed_at: string | null
+  reviewed_by: string | null
+  review_note: string
+  uploads: number
+}
+
+export type BankTransferStatus = {
+  status: "review" | "approved" | "rejected" | string
+  submitted_at: string
+  rejection_reason: string
+}
+
 export type TrackedOrder = Pick<
   Order,
   | "id"
   | "order_id"
   | "customer_name"
   | "status"
+  | "payment_method"
   | "payment_status"
   | "total_amount"
   | "delivery_fee"
@@ -416,7 +444,7 @@ export type TrackedOrder = Pick<
   | "items"
   | "created_at"
   | "updated_at"
->
+> & { bank_transfer: BankTransferStatus | null }
 
 export async function trackOrder(params: { orderId: string; token?: string; contact?: string }): Promise<TrackedOrder> {
   const qs = new URLSearchParams({ order_id: params.orderId.trim() })
@@ -441,6 +469,7 @@ export async function fetchAdminOrders(filters: AdminOrderFilters = {}): Promise
 }
 
 export type AdminStats = {
+  payments_to_review: number
   revenue_total: number
   revenue_30d: number
   orders_total: number
@@ -569,6 +598,68 @@ export type Payment = {
   updated_at: string
   paid_at: string | null
 }
+
+// ---- Payment methods ----------------------------------------------------------
+
+export type BankAccount = {
+  id: number
+  bank_name: string
+  account_name: string
+  account_number: string
+  is_active: boolean
+}
+
+export type PaymentOptions = {
+  manual: { enabled: boolean; label: string; description: string; accounts: BankAccount[] }
+  paystack: { enabled: boolean; label: string; description: string; passes_fee_to_customer: boolean }
+}
+
+export async function fetchPaymentOptions(): Promise<PaymentOptions> {
+  const res = await fetch(`${API_BASE}/api/payments/payments/options/`, { cache: "no-store" })
+  if (!res.ok) throw new Error(await readError(res, "Couldn't load payment options"))
+  return res.json()
+}
+
+/** Upload proof of a bank transfer (screenshot or PDF). Guests pass the order's access token. */
+export async function submitManualPayment(data: {
+  orderId: number
+  accessToken?: string
+  proof: File
+  payerName?: string
+  note?: string
+}): Promise<Payment> {
+  const form = new FormData()
+  form.append("order_id", String(data.orderId))
+  if (data.accessToken) form.append("access_token", data.accessToken)
+  form.append("proof", data.proof)
+  if (data.payerName) form.append("payer_name", data.payerName)
+  if (data.note) form.append("note", data.note)
+  const res = await fetchWithAuth(`${API_BASE}/api/payments/payments/manual/`, { method: "POST", body: form })
+  if (res.status === 429) throw new Error("Too many uploads. Please wait a little and try again.")
+  if (!res.ok) throw new Error(await readError(res, "We couldn't upload your receipt."))
+  return res.json()
+}
+
+export async function reviewPayment(paymentId: number, decision: "approve" | "reject", note = ""): Promise<Order> {
+  const res = await fetchWithAuth(`${API_BASE}/api/payments/payments/${paymentId}/review/`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ decision, note }),
+  })
+  if (!res.ok) throw new Error(await readError(res, "Couldn't save the review"))
+  return res.json()
+}
+
+export async function fetchAllBankAccounts(): Promise<BankAccount[]> {
+  const res = await fetchWithAuth(`${API_BASE}/api/payments/bank-accounts/?all=1`, { cache: "no-store" })
+  if (!res.ok) throw new Error("Failed to load bank accounts")
+  return res.json()
+}
+export const createBankAccount = (data: Omit<BankAccount, "id" | "is_active"> & { is_active?: boolean }) =>
+  adminWrite<BankAccount>("/api/payments/bank-accounts/", "POST", data)
+export const updateBankAccount = (id: number, data: Partial<Omit<BankAccount, "id">>) =>
+  adminWrite<BankAccount>(`/api/payments/bank-accounts/${id}/`, "PATCH", data)
+export const deleteBankAccount = (id: number) => adminWrite<void>(`/api/payments/bank-accounts/${id}/`, "DELETE")
 
 export type FeeQuote = {
   provider: string

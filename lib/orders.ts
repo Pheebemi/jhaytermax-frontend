@@ -30,6 +30,7 @@ export const STATUS_STYLE: Record<string, string> = {
 
 export const PAYMENT_LABEL: Record<PaymentState, string> = {
   paid: "Paid",
+  review: "Checking payment",
   pending: "Payment started",
   failed: "Payment failed",
   unpaid: "Not paid",
@@ -37,6 +38,7 @@ export const PAYMENT_LABEL: Record<PaymentState, string> = {
 
 export const PAYMENT_STYLE: Record<PaymentState, string> = {
   paid: "bg-brand-50 text-brand-800 ring-brand-200",
+  review: "bg-[oklch(0.96_0.03_258)] text-globe ring-globe/30",
   pending: "bg-harvest-100 text-harvest-700 ring-harvest-300/60",
   failed: "bg-red-50 text-red-700 ring-red-200",
   unpaid: "bg-muted text-muted-foreground ring-border",
@@ -77,6 +79,14 @@ export function saveOrder(order: SavedOrder) {
 
 export function findSavedOrder(match: { id?: number; orderId?: string }) {
   return getSavedOrders().find((o) => (match.id && o.id === match.id) || (match.orderId && o.orderId === match.orderId))
+}
+
+/** The bank-transfer page for an order (account details + receipt upload). */
+export function manualPayHref(orderId: number, token?: string, orderRef?: string) {
+  const qs = new URLSearchParams({ order_id: String(orderId) })
+  if (orderRef) qs.set("order", orderRef)
+  if (token) qs.set("token", token)
+  return `/payment/manual?${qs}`
 }
 
 export function trackHref(orderId: string, token?: string) {

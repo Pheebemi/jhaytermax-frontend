@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Suspense, useEffect, useState, useSyncExternalStore } from "react"
-import { Check, ChevronRight, Loader2, MapPin, PackageSearch, RefreshCw, XCircle } from "lucide-react"
+import { Check, ChevronRight, Clock, Loader2, MapPin, PackageSearch, RefreshCw, XCircle } from "lucide-react"
 
 import { ProductImage } from "@/components/product-card"
 import { Button } from "@/components/ui/button"
@@ -11,6 +11,7 @@ import { trackOrder, type TrackedOrder } from "@/lib/auth"
 import { formatNaira } from "@/lib/currency"
 import {
   getSavedOrders,
+  manualPayHref,
   ORDER_STEPS,
   PAYMENT_LABEL,
   PAYMENT_STYLE,
@@ -67,7 +68,11 @@ function Timeline({ order }: { order: TrackedOrder }) {
             </span>
             <div className="pt-1">
               <p className={cn("font-semibold", !done && !active && "text-muted-foreground")}>
-                {step.status === "pending" && order.payment_status !== "paid" && active ? "Waiting for payment" : step.label}
+                {step.status === "pending" && order.payment_status !== "paid" && active
+                  ? order.payment_status === "review"
+                    ? "Checking your payment"
+                    : "Waiting for payment"
+                  : step.label}
               </p>
               {active || (done && i === current) ? <p className="text-sm text-muted-foreground">{step.hint}</p> : null}
             </div>
@@ -128,7 +133,10 @@ function TrackView() {
   }
 
   const savedEntry = order ? saved.find((s) => s.orderId === order.order_id) : undefined
-  const canPay = order && order.status === "pending" && order.payment_status !== "paid" && savedEntry
+  const orderToken = (order && urlToken) || savedEntry?.token || ""
+  const needsPayment = Boolean(order && order.status === "pending" && ["unpaid", "failed", "pending"].includes(order.payment_status))
+  const byTransfer = order?.payment_method !== "paystack"
+  const rejected = order?.bank_transfer?.status === "rejected" && order.payment_status !== "review"
 
   return (
     <main className="mx-auto max-w-5xl px-5 pt-8 sm:px-6 sm:pt-12">
@@ -198,16 +206,53 @@ function TrackView() {
                 </div>
               </header>
 
-              {canPay ? (
-                <div className="flex flex-col gap-3 border-b border-border bg-harvest-100/60 p-5 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="text-sm">
-                    <span className="font-semibold">Payment needed.</span> We’ll start packing as soon as it’s paid.
+              {order.payment_status === "review" ? (
+                <div className="flex items-start gap-3 border-b border-border bg-[oklch(0.96_0.03_258)] p-5 text-sm">
+                  <Clock className="mt-0.5 size-4 shrink-0 text-globe" />
+                  <p>
+                    <span className="font-semibold">We’ve got your receipt.</span> Our team is confirming your transfer. Packing
+                    starts as soon as it’s confirmed.
                   </p>
-                  <Button asChild className="rounded-full">
-                    <Link href={`/payment?order_id=${savedEntry.id}&token=${encodeURIComponent(savedEntry.token)}`}>
-                      Pay {formatNaira(Number(order.total_amount))}
-                    </Link>
-                  </Button>
+                </div>
+              ) : null}
+
+              {needsPayment ? (
+                <div
+                  className={cn(
+                    "flex flex-col gap-3 border-b border-border p-5 sm:flex-row sm:items-center sm:justify-between",
+                    rejected ? "bg-red-50" : "bg-harvest-100/60"
+                  )}
+                >
+                  <p className="text-sm">
+                    {rejected ? (
+                      <>
+                        <span className="font-semibold text-red-800">We couldn’t confirm your transfer.</span>{" "}
+                        <span className="text-red-800">{order.bank_transfer?.rejection_reason}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="font-semibold">Payment needed.</span>{" "}
+                        {byTransfer
+                          ? "Transfer the total to our account and upload your receipt."
+                          : "We’ll start packing as soon as it’s paid."}
+                      </>
+                    )}
+                  </p>
+                  {orderToken ? (
+                    <Button asChild className="shrink-0 rounded-full">
+                      <Link
+                        href={
+                          byTransfer
+                            ? manualPayHref(order.id, orderToken, order.order_id)
+                            : `/payment?order_id=${order.id}&token=${encodeURIComponent(orderToken)}`
+                        }
+                      >
+                        {byTransfer ? (rejected ? "Upload a new receipt" : "See account details") : `Pay ${formatNaira(Number(order.total_amount))}`}
+                      </Link>
+                    </Button>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">Open the link from your order confirmation to pay.</p>
+                  )}
                 </div>
               ) : null}
 

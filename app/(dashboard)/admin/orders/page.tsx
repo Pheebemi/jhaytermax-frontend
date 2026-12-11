@@ -2,13 +2,13 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
-import { Loader2, Mail, MapPin, MessageCircle, Phone, RefreshCw, Search, StickyNote, UserRound, X } from "lucide-react"
+import { CheckCircle2, FileText, Loader2, Mail, MapPin, MessageCircle, Phone, RefreshCw, Search, StickyNote, UserRound, X, XCircle } from "lucide-react"
 import { toast } from "sonner"
 
 import { adminCard, adminField, AdminPageHeader, useEscape } from "@/components/admin/admin-shell"
 import { ProductImage } from "@/components/product-card"
 import { Button } from "@/components/ui/button"
-import { fetchAdminOrders, updateOrderStatus, type Order } from "@/lib/auth"
+import { fetchAdminOrders, reviewPayment, updateOrderStatus, type Order } from "@/lib/auth"
 import { formatNaira } from "@/lib/currency"
 import { ORDER_STEPS, PAYMENT_LABEL, PAYMENT_STYLE, STATUS_LABEL, STATUS_STYLE } from "@/lib/orders"
 import { cn } from "@/lib/utils"
@@ -36,6 +36,111 @@ function whatsappLink(phone: string) {
 }
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" })
+
+function TransferProof({ order, onUpdated }: { order: Order; onUpdated: (o: Order) => void }) {
+  const mp = order.manual_payment
+  const [mode, setMode] = useState<"idle" | "rejecting">("idle")
+  const [reason, setReason] = useState("")
+  const [busy, setBusy] = useState<"approve" | "reject" | null>(null)
+  if (!mp) return null
+
+  const decide = async (decision: "approve" | "reject") => {
+    if (decision === "approve" && !window.confirm(`Confirm ${formatNaira(Number(mp.amount))} received for ${order.order_id}?`)) return
+    setBusy(decision)
+    try {
+      const updated = await reviewPayment(mp.id, decision, decision === "reject" ? reason.trim() : "")
+      onUpdated(updated)
+      toast.success(decision === "approve" ? "Payment confirmed. Order is ready to pack." : "Customer asked to send a new receipt")
+      setMode("idle")
+      setReason("")
+    } catch (err) {
+      toast.error("Couldn't save", { description: err instanceof Error ? err.message : undefined })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const tone = mp.awaiting_review
+    ? "border-globe/40 bg-[oklch(0.97_0.02_258)]"
+    : mp.status === "successful"
+      ? "border-brand-200 bg-brand-50"
+      : "border-red-200 bg-red-50"
+
+  return (
+    <section className={cn("rounded-xl border p-4", tone)}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-semibold">
+          Bank transfer {mp.awaiting_review ? "· needs your check" : mp.status === "successful" ? "· confirmed" : "· rejected"}
+        </p>
+        <span className="text-sm font-semibold tabular-nums">Expected {formatNaira(Number(mp.amount))}</span>
+      </div>
+
+      {mp.proof_url ? (
+        mp.proof_is_pdf ? (
+          <a href={mp.proof_url} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-2 rounded-lg border border-border bg-white px-3 py-2 text-sm font-medium hover:border-brand-500">
+            <FileText className="size-4 text-brand-600" /> Open PDF receipt
+          </a>
+        ) : (
+          <a href={mp.proof_url} target="_blank" rel="noreferrer" className="mt-3 block overflow-hidden rounded-lg border border-border bg-white" title="Open full size">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={mp.proof_url} alt="Transfer receipt" className="max-h-80 w-full object-contain" />
+          </a>
+        )
+      ) : null}
+
+      <dl className="mt-3 space-y-1 text-sm">
+        {mp.payer_name ? (
+          <div><dt className="inline text-muted-foreground">Paid from: </dt><dd className="inline font-medium">{mp.payer_name}</dd></div>
+        ) : null}
+        {mp.customer_note ? (
+          <div><dt className="inline text-muted-foreground">Customer note: </dt><dd className="inline">{mp.customer_note}</dd></div>
+        ) : null}
+        <div className="text-xs text-muted-foreground">
+          Sent {when(mp.submitted_at)}
+          {mp.uploads > 1 ? ` · upload ${mp.uploads}` : ""}
+          {mp.reviewed_at ? ` · reviewed by ${mp.reviewed_by} ${when(mp.reviewed_at)}` : ""}
+        </div>
+        {mp.status === "failed" && mp.review_note ? (
+          <div className="text-red-800"><dt className="inline">Reason given: </dt><dd className="inline">{mp.review_note}</dd></div>
+        ) : null}
+      </dl>
+
+      {mp.awaiting_review ? (
+        mode === "rejecting" ? (
+          <div className="mt-3 space-y-2">
+            <textarea
+              autoFocus
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              rows={2}
+              placeholder="Tell the customer what's wrong, e.g. “We received ₦5,000, not ₦12,000” or “Receipt is unreadable”."
+              className="w-full rounded-lg border border-input bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
+            />
+            <div className="flex gap-2">
+              <Button variant="destructive" size="sm" disabled={!reason.trim() || busy !== null} onClick={() => decide("reject")}>
+                {busy === "reject" ? <Loader2 className="size-4 animate-spin" /> : null} Reject receipt
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setMode("idle")}>Cancel</Button>
+            </div>
+          </div>
+        ) : (
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <Button onClick={() => decide("approve")} disabled={busy !== null}>
+              {busy === "approve" ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />}
+              Approve payment
+            </Button>
+            <Button variant="outline" className="text-red-700" onClick={() => setMode("rejecting")} disabled={busy !== null}>
+              <XCircle className="size-4" /> Reject
+            </Button>
+          </div>
+        )
+      ) : null}
+      {mp.awaiting_review ? (
+        <p className="mt-2 text-xs text-muted-foreground">Check your bank app that the money arrived before approving.</p>
+      ) : null}
+    </section>
+  )
+}
 
 function OrderDetail({
   order,
@@ -90,12 +195,20 @@ function OrderDetail({
         </header>
 
         <div className="flex-1 space-y-6 overflow-y-auto p-5">
+          <TransferProof order={order} onUpdated={onUpdated} />
+
           {/* Fulfilment */}
           <section className="rounded-xl bg-muted/50 p-4">
             <p className="text-sm font-semibold">Update status</p>
-            {order.status === "pending" && order.payment_status !== "paid" ? (
+            {order.status === "pending" && order.payment_status === "review" ? (
               <p className="mt-1 text-xs text-muted-foreground">
-                Not paid yet. It confirms automatically when payment succeeds. Confirm manually only if paid another way.
+                Check the bank transfer above first. Approving it confirms the order.
+              </p>
+            ) : order.status === "pending" && order.payment_status !== "paid" ? (
+              <p className="mt-1 text-xs text-muted-foreground">
+                {order.payment_method === "manual"
+                  ? "Waiting for the customer to transfer and upload a receipt."
+                  : "Not paid yet. It confirms automatically when payment succeeds."}
               </p>
             ) : null}
             {next ? (
@@ -309,6 +422,7 @@ function OrdersView() {
             <option value="all">Any payment</option>
             <option value="paid">Paid</option>
             <option value="unpaid">Not paid</option>
+            <option value="review">Receipt to check</option>
           </select>
           <select value={customer} onChange={(e) => setParams({ customer: e.target.value })} className={cn(adminField, "lg:w-44")} aria-label="Customer type">
             <option value="all">All customers</option>

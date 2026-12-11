@@ -116,6 +116,28 @@ export default function AdminOverviewPage() {
         }
       />
 
+      {stats.payments_to_review > 0 ? (
+        <Link
+          href="/admin/orders?payment=review"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-globe/30 bg-[oklch(0.97_0.02_258)] px-5 py-4 transition hover:border-globe/60"
+        >
+          <span className="flex items-center gap-3">
+            <span className="flex size-9 items-center justify-center rounded-full bg-globe text-sm font-bold text-white tabular-nums">
+              {stats.payments_to_review}
+            </span>
+            <span>
+              <span className="block font-semibold text-foreground">
+                Bank transfer receipt{stats.payments_to_review === 1 ? "" : "s"} to check
+              </span>
+              <span className="text-sm text-muted-foreground">Confirm the money arrived, then approve so the order can be packed.</span>
+            </span>
+          </span>
+          <span className="inline-flex items-center gap-1 text-sm font-semibold text-globe">
+            Review now <ArrowRight className="size-4" />
+          </span>
+        </Link>
+      ) : null}
+
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi label="Paid revenue (30 days)" value={formatNaira(stats.revenue_30d)} hint={`${formatNaira(stats.revenue_total)} all time`} />
         <Kpi
