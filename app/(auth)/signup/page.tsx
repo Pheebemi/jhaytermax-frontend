@@ -30,17 +30,19 @@ export default function SignupPage() {
     setLoading(true)
     try {
       // Use email as username to match backend auth expectations
-      await registerApi({ username: email, email, password, role })
+      const name = ((formData.get("name") as string) || "").trim()
+      await registerApi({ username: email, email, password, role, name })
       const tokens = await loginApi(email, password)
       storeTokens(tokens)
-      const profile = await meApi(tokens.access)
-      toast.success("Your account is ready", { description: "Welcome to Jhaytermax." })
-      router.push(nextPath() ?? (profile.role === "admin" ? "/blue" : "/buyer"))
-    } catch (err: any) {
+      await meApi(tokens.access)
+      toast.success("Account created", { description: `We've emailed a 6-digit code to ${email}.` })
+      router.push(`/verify-email?sent=1&next=${encodeURIComponent(nextPath() ?? "/buyer")}`)
+    } catch (err) {
+      const message = (err as Error)?.message ?? ""
       toast.error("We couldn't create your account", {
-        description: err?.message?.toLowerCase().includes("exist")
+        description: message.toLowerCase().includes("exist")
           ? "An account with this email already exists. Try signing in instead."
-          : err?.message || "Please check your details and try again.",
+          : message || "Please check your details and try again.",
       })
     } finally {
       setLoading(false)

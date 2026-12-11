@@ -43,12 +43,12 @@ export function AuthShell({
           <FullLogo onDark className="w-56" priority />
           <div className="max-w-md">
             <p className="font-display text-4xl font-semibold leading-tight">
-              “Good food, honestly sourced, and delivered with care.”
+              “Good food, honestly sourced, and handled with care.”
             </p>
             <ul className="mt-10 space-y-4 text-cream/80">
-              <li className="flex items-center gap-3"><BadgeCheck className="size-5 text-harvest-300" /> Quality-checked before every delivery</li>
-              <li className="flex items-center gap-3"><Truck className="size-5 text-harvest-300" /> Delivery fees shown upfront</li>
-              <li className="flex items-center gap-3"><ShieldCheck className="size-5 text-harvest-300" /> Secure payments with Paystack</li>
+              <li className="flex items-center gap-3"><BadgeCheck className="size-5 text-harvest-300" /> Quality-checked before it leaves us</li>
+              <li className="flex items-center gap-3"><Truck className="size-5 text-harvest-300" /> Sent to a pickup point in your town</li>
+              <li className="flex items-center gap-3"><ShieldCheck className="size-5 text-harvest-300" /> Pay by bank transfer, card coming soon</li>
             </ul>
           </div>
         </div>

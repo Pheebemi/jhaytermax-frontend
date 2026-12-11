@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { ArrowLeft, CreditCard, Landmark, Loader2, Lock, MapPin, UserRound } from "lucide-react"
+import { ArrowLeft, CreditCard, Landmark, Loader2, Lock, MailCheck, MapPin, UserRound } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -18,6 +18,7 @@ import {
   fetchStates,
   fetchLocations,
   getTokens,
+  needsEmailCheck,
   type FeeQuote,
   type PaymentOptions,
   type State,
@@ -44,7 +45,7 @@ export default function CheckoutPage() {
   const [selectedLocationId, setSelectedLocationId] = useState<number | null>(null)
   const [notes, setNotes] = useState("")
   // Orders need an account: "checking" until we know, then "in" or "out".
-  const [auth, setAuth] = useState<"checking" | "in" | "out">("checking")
+  const [auth, setAuth] = useState<"checking" | "in" | "out" | "unverified">("checking")
   const [contact, setContact] = useState({ name: "", email: "", phone: "" })
 
   // Pre-fill contact details: from the account if signed in, else from this device's last order.
@@ -61,9 +62,10 @@ export default function CheckoutPage() {
     }
     ensureProfileWithRefresh()
       .then((me) => {
-        setAuth("in")
+        setAuth(needsEmailCheck(me) ? "unverified" : "in")
+        const accountName = [me.first_name, me.last_name].filter(Boolean).join(" ")
         setContact((c) => ({
-          name: c.name || saved.name || "",
+          name: c.name || saved.name || accountName,
           email: c.email || me.email || saved.email || "",
           phone: c.phone || saved.phone || "",
         }))
@@ -226,6 +228,20 @@ export default function CheckoutPage() {
       <main className="mx-auto max-w-xl px-5 py-20 text-center sm:px-6">
         {auth === "checking" ? (
           <Loader2 className="mx-auto size-6 animate-spin text-brand-600" />
+        ) : auth === "unverified" ? (
+          <div className="rounded-3xl border border-border/70 bg-white p-8 sm:p-10">
+            <span className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-700">
+              <MailCheck className="size-7" />
+            </span>
+            <h1 className="mt-5 font-display text-3xl font-semibold text-brand-950">Confirm your email first</h1>
+            <p className="mt-3 text-muted-foreground">
+              Enter the 6-digit code we emailed you so your order updates reach you. It only takes a moment, and
+              your basket is saved.
+            </p>
+            <Button asChild size="lg" className="mt-8 rounded-full px-8">
+              <Link href="/verify-email?next=/checkout">Confirm my email</Link>
+            </Button>
+          </div>
         ) : (
           <div className="rounded-3xl border border-border/70 bg-white p-8 sm:p-10">
             <span className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-700">

@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { KeyRound, LogOut, Package, ShoppingBasket } from "lucide-react"
+import { KeyRound, LogOut, MailCheck, Package, ShoppingBasket } from "lucide-react"
 
 import { AccountLoading, OrderCard, useAccount } from "@/components/account/account"
 import { Button } from "@/components/ui/button"
@@ -33,11 +33,25 @@ export default function AccountPage() {
         </Button>
       </div>
 
+      {me.email_verified === false ? (
+        <div className="mt-6 flex flex-col gap-3 rounded-2xl border border-harvest-300 bg-harvest-100/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="flex items-start gap-3 text-sm text-harvest-700">
+            <MailCheck className="mt-0.5 size-5 shrink-0" />
+            <span>
+              <span className="font-semibold">Confirm your email to start ordering.</span> Enter the 6-digit code we sent to {me.email}.
+            </span>
+          </p>
+          <Button asChild size="sm" className="shrink-0 rounded-full">
+            <Link href="/verify-email?next=/buyer">Enter code</Link>
+          </Button>
+        </div>
+      ) : null}
+
       <section className="mt-8 grid gap-4 sm:grid-cols-3">
         {[
           { label: "Waiting for your payment", value: toPay, tone: toPay ? "text-harvest-700" : "" },
-          { label: "On the way to you", value: active, tone: "" },
-          { label: "Delivered", value: delivered, tone: "" },
+          { label: "In progress", value: active, tone: "" },
+          { label: "Picked up", value: delivered, tone: "" },
         ].map((s) => (
           <div key={s.label} className="rounded-2xl border border-border/70 bg-white p-5">
             <p className="text-sm text-muted-foreground">{s.label}</p>

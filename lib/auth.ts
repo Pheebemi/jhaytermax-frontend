@@ -45,13 +45,15 @@ export async function registerApi({
   email,
   password,
   role,
+  name,
 }: {
   username: string
   email: string
   password: string
   role: "buyer" | "admin"
+  name?: string
 }) {
-  return apiPost("/api/auth/register/", { username, email, password, role })
+  return apiPost("/api/auth/register/", { username, email, password, role, name: name ?? "" })
 }
 
 export type UserProfile = {
@@ -59,8 +61,12 @@ export type UserProfile = {
   username: string
   email: string
   role: "buyer" | "admin"
+  first_name?: string
+  last_name?: string
   is_staff?: boolean
   is_superuser?: boolean
+  /** False until the customer enters the 6-digit code we emailed at sign-up. */
+  email_verified?: boolean
 }
 
 export async function meApi(access: string) {
@@ -746,4 +752,35 @@ export async function fetchPayments(): Promise<Payment[]> {
   const res = await fetchWithAuth(`${API_BASE}/api/payments/payments/`, { cache: "no-store" })
   if (!res.ok) throw new Error("Failed to load payments")
   return res.json()
+}
+
+
+// --- Email verification ------------------------------------------------------------------
+
+/** Email a new 6-digit code. Resolves with how many seconds to wait before the next one. */
+export async function sendVerificationCode(): Promise<{ detail: string; retryAfter: number }> {
+  const res = await fetchWithAuth(`${API_BASE}/api/auth/verify-email/send/`, { method: "POST" })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    const err = new Error(data?.detail || "We couldn't send a code just now.") as Error & { retryAfter?: number }
+    err.retryAfter = Number(data?.retry_after) || 0
+    throw err
+  }
+  return { detail: data.detail, retryAfter: Number(data.retry_after) || 60 }
+}
+
+/** Check the code the customer typed. Resolves with the updated profile. */
+export async function confirmVerificationCode(code: string): Promise<UserProfile> {
+  const res = await fetchWithAuth(`${API_BASE}/api/auth/verify-email/confirm/`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code }),
+  })
+  if (!res.ok) throw new Error(await readError(res, "That code didn't work. Please try again."))
+  return res.json()
+}
+
+/** Customers must confirm their email before ordering; staff don't. */
+export function needsEmailCheck(profile: UserProfile) {
+  return !profile.email_verified && profile.role !== "admin" && !profile.is_staff && !profile.is_superuser
 }
