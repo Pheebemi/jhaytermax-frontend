@@ -27,7 +27,7 @@ export default function LoginPage() {
       storeTokens(tokens)
       const profile = await meApi(tokens.access)
       const isAdmin = profile.role === "admin" || profile.is_staff || profile.is_superuser
-      toast.success(`Welcome back, ${profile.username}`)
+      toast.success(profile.first_name ? `Hi, ${profile.first_name}` : "Signed in")
       router.push(nextPath() ?? (isAdmin ? "/blue" : "/buyer"))
     } catch (err) {
       const message = (err as Error)?.message ?? ""
