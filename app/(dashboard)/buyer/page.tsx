@@ -2,352 +2,191 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect, useMemo, useState } from "react"
-import { ArrowRight, Clock, Package, ShoppingBasket, Truck } from "lucide-react"
-import { LineChart, Line, XAxis, YAxis, CartesianGrid } from "recharts"
+import { Check, KeyRound, Landmark, LogOut, MailCheck, MapPin, MessageCircle, Package, ShoppingBasket } from "lucide-react"
 
+import { AccountLoading, OrderCard, useAccount } from "@/components/account/account"
 import { Button } from "@/components/ui/button"
-import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart"
-import { formatNaira } from "@/lib/currency"
-import { fetchProducts, fetchOrders, getTokens, ensureProfileWithRefresh, type Product, type Order } from "@/lib/auth"
+import { logoutAndRedirect } from "@/lib/auth"
+import { openChat } from "@/lib/chat"
+import { cn } from "@/lib/utils"
 
-export default function BuyerDashboardPage() {
+export default function AccountPage() {
   const router = useRouter()
-  const [staples, setStaples] = useState<Product[]>([])
-  const [orders, setOrders] = useState<Order[]>([])
-  const [user, setUser] = useState<{ username: string; email: string; role: string } | null>(null)
-  const [authChecked, setAuthChecked] = useState(false)
+  const { me, orders } = useAccount()
+  if (!me) return <AccountLoading />
 
-  useEffect(() => {
-    const init = async () => {
-      const tokens = getTokens()
-      if (!tokens) {
-        router.replace("/login")
-        return
-      }
-      try {
-        const me = await ensureProfileWithRefresh()
-        if (me.role !== "buyer") {
-          router.replace("/login")
-          return
-        }
-        setUser(me)
-        setAuthChecked(true)
-        // Load data after auth check passes
-        try {
-          const [data, o] = await Promise.all([fetchProducts(), fetchOrders()])
-          setStaples(Array.isArray(data) ? data.slice(0, 3) : [])
-          setOrders(Array.isArray(o) ? o : [])
-        } catch (err: any) {
-          console.error("Failed to load data:", err)
-        }
-      } catch {
-        router.replace("/login")
-        return
-      }
-    }
-    init()
-  }, [router])
+  const list = orders ?? []
+  const toPay = list.filter((o) => o.status === "pending" && !["paid", "review"].includes(o.payment_status)).length
+  const active = list.filter((o) => ["confirmed", "processing", "shipped"].includes(o.status)).length
+  const delivered = list.filter((o) => o.status === "delivered").length
+  const firstName = (me.first_name ?? "").trim()
+  // Someone who hasn't ordered yet gets a first-time welcome; "welcome back" is for returning customers.
+  const firstTimer = orders !== null && list.length === 0
+  const heading =
+    orders === null
+      ? `Hello${firstName ? `, ${firstName}` : ""}`
+      : firstTimer
+        ? `Welcome to Jhaytermax${firstName ? `, ${firstName}` : ""}!`
+        : `Welcome back${firstName ? `, ${firstName}` : ""}`
 
-  // Calculate real statistics
-  const safeOrders = Array.isArray(orders) ? orders : []
-  const totalOrders = safeOrders.length
-  const pendingOrders = safeOrders.filter((o) => o.status === "pending" || o.status === "processing").length
-  const deliveredOrders = safeOrders.filter((o) => o.status === "delivered").length
-  const totalSpent = safeOrders.reduce((sum, o) => sum + Number(o.total_amount), 0)
-  const last30DaysSpent = safeOrders
-    .filter((o) => {
-      const orderDate = new Date(o.created_at)
-      const thirtyDaysAgo = new Date()
-      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
-      return orderDate >= thirtyDaysAgo
-    })
-    .reduce((sum, o) => sum + Number(o.total_amount), 0)
-
-  // Prepare chart data - orders over last 30 days
-  const ordersChartData = useMemo(() => {
-    const last30Days = Array.from({ length: 30 }, (_, i) => {
-      const date = new Date()
-      date.setDate(date.getDate() - (29 - i))
-      return date.toISOString().split("T")[0]
-    })
-
-    return last30Days.map((date) => {
-      const dayOrders = safeOrders.filter((o) => o.created_at.startsWith(date))
-      return {
-        date: new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-        orders: dayOrders.length,
-      }
-    })
-  }, [safeOrders])
-
-  // Prepare spending chart data
-  const spendingChartData = useMemo(() => {
-    const last30Days = Array.from({ length: 30 }, (_, i) => {
-      const date = new Date()
-      date.setDate(date.getDate() - (29 - i))
-      return date.toISOString().split("T")[0]
-    })
-
-    return last30Days.map((date) => {
-      const dayOrders = safeOrders.filter((o) => o.created_at.startsWith(date))
-      const spending = dayOrders.reduce((sum, o) => sum + Number(o.total_amount), 0)
-      return {
-        date: new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-        spending: spending,
-      }
-    })
-  }, [safeOrders])
-
-  const recentOrders = useMemo(() => safeOrders.slice(0, 4), [safeOrders])
-
-  const chartConfig = {
-    orders: {
-      label: "Orders",
-      color: "hsl(var(--chart-1))",
+  const gettingStarted = [
+    {
+      icon: MailCheck,
+      title: "Confirm your email",
+      text: "Enter the 6-digit code we emailed you, so order updates reach you.",
+      done: me.email_verified !== false,
+      action: me.email_verified === false ? { label: "Enter code", href: "/verify-email?next=/buyer" } : null,
     },
-    spending: {
-      label: "Spending",
-      color: "hsl(var(--chart-2))",
+    {
+      icon: ShoppingBasket,
+      title: "Fill your basket",
+      text: "Browse rice, grains, tubers and fresh produce with clear prices.",
+      done: false,
+      action: { label: "Start shopping", href: "/products" },
     },
-  }
-
-  if (!authChecked) {
-    return (
-      <div className="min-h-screen bg-gradient-to-b from-white to-amber-50">
-        <div className="mx-auto max-w-6xl px-6 py-16 text-muted-foreground">Loading dashboard...</div>
-      </div>
-    )
-  }
-
-  const stats = [
-    { label: "Total Orders", value: totalOrders.toString(), change: `${pendingOrders} pending` },
-    { label: "Total Spent", value: formatNaira(totalSpent), change: `${deliveredOrders} delivered` },
-    { label: "Spend (30d)", value: formatNaira(last30DaysSpent), change: "Last 30 days" },
-    { label: "Delivered", value: deliveredOrders.toString(), change: "Completed orders" },
+    {
+      icon: MapPin,
+      title: "Choose your pickup town",
+      text: "We send your order to the pickup point in your town and call you when it arrives.",
+      done: false,
+      action: null,
+    },
+    {
+      icon: Landmark,
+      title: "Pay by bank transfer",
+      text: "Transfer the total and upload your receipt. We pack as soon as we confirm it.",
+      done: false,
+      action: null,
+    },
   ]
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-white to-amber-50">
-      <div className="mx-auto w-full max-w-6xl px-6 py-10 space-y-10">
-        <header className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="text-sm font-semibold text-lime-700">Buyer dashboard</p>
-            <h1 className="text-3xl font-semibold text-foreground">
-              Welcome back
-              {user ? `, ${user.username || user.email?.split("@")?.[0] || "buyer"}` : ""}
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              Track your orders, reorder fast, and monitor fulfillment performance.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <Button variant="outline" asChild>
-              <Link href="/cart">View cart</Link>
-            </Button>
-            <Button className="gap-2" asChild>
-              <Link href="/products">
-                Place new order
-                <ArrowRight className="size-4" />
-              </Link>
-            </Button>
-          </div>
-        </header>
-
-        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {stats.map((stat) => (
-            <div
-              key={stat.label}
-              className="rounded-2xl border border-lime-100 bg-white/90 p-4 shadow-sm ring-1 ring-black/5"
-            >
-              <p className="text-xs font-semibold uppercase tracking-wide text-lime-700">{stat.label}</p>
-              <p className="mt-2 text-2xl font-semibold text-foreground">{stat.value}</p>
-              <p className="text-xs text-muted-foreground">{stat.change}</p>
-            </div>
-          ))}
-        </section>
-
-        <section className="grid gap-6 lg:grid-cols-2">
-          <div className="rounded-3xl border border-slate-100 bg-white/90 p-5 shadow-sm ring-1 ring-black/5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-semibold text-lime-700">Orders</p>
-                <h2 className="text-lg font-semibold text-foreground">Orders over time (30 days)</h2>
-              </div>
-            </div>
-            <div className="mt-4">
-              <ChartContainer config={chartConfig}>
-                <LineChart data={ordersChartData}>
-                  <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                  <XAxis
-                    dataKey="date"
-                    tickLine={false}
-                    axisLine={false}
-                    tickMargin={8}
-                    tickFormatter={(value) => value}
-                  />
-                  <YAxis tickLine={false} axisLine={false} tickMargin={8} />
-                  <ChartTooltip content={<ChartTooltipContent />} />
-                  <Line
-                    type="monotone"
-                    dataKey="orders"
-                    stroke="var(--color-orders)"
-                    strokeWidth={3}
-                    dot={{ fill: "var(--color-orders)", r: 4, strokeWidth: 2, stroke: "#fff" }}
-                    activeDot={{ r: 6, strokeWidth: 2, stroke: "#fff" }}
-                  />
-                </LineChart>
-              </ChartContainer>
-            </div>
-          </div>
-
-          <div className="rounded-3xl border border-slate-100 bg-white/90 p-5 shadow-sm ring-1 ring-black/5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-semibold text-lime-700">Spending</p>
-                <h2 className="text-lg font-semibold text-foreground">Spending over time (30 days)</h2>
-              </div>
-            </div>
-            <div className="mt-4">
-              <ChartContainer config={chartConfig}>
-                <LineChart data={spendingChartData}>
-                  <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                  <XAxis
-                    dataKey="date"
-                    tickLine={false}
-                    axisLine={false}
-                    tickMargin={8}
-                    tickFormatter={(value) => value}
-                  />
-                  <YAxis
-                    tickLine={false}
-                    axisLine={false}
-                    tickMargin={8}
-                    tickFormatter={(value) => `₦${(value / 1000).toFixed(0)}k`}
-                  />
-                  <ChartTooltip
-                    content={<ChartTooltipContent formatter={(value) => formatNaira(Number(value))} />}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="spending"
-                    stroke="var(--color-spending)"
-                    strokeWidth={3}
-                    dot={{ fill: "var(--color-spending)", r: 4, strokeWidth: 2, stroke: "#fff" }}
-                    activeDot={{ r: 6, strokeWidth: 2, stroke: "#fff" }}
-                  />
-                </LineChart>
-              </ChartContainer>
-            </div>
-          </div>
-        </section>
-
-        <section className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
-          <div className="rounded-3xl border border-slate-100 bg-white/90 p-5 shadow-sm ring-1 ring-black/5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-semibold text-lime-700">Recent orders</p>
-                <h2 className="text-lg font-semibold text-foreground">Live status</h2>
-              </div>
-              <Button variant="ghost" size="sm" asChild>
-                <Link href="/orders">View all</Link>
-              </Button>
-            </div>
-            <div className="mt-4 divide-y divide-slate-100">
-              {recentOrders.length > 0 ? (
-                recentOrders.map((order) => {
-                  const getStatusColor = (status: string) => {
-                    if (status === "delivered") return "bg-green-50 text-green-800 ring-green-100"
-                    if (status === "pending" || status === "processing")
-                      return "bg-amber-50 text-amber-800 ring-amber-100"
-                    if (status === "shipped") return "bg-blue-50 text-blue-800 ring-blue-100"
-                    return "bg-slate-50 text-slate-800 ring-slate-100"
-                  }
-
-                  const getEta = (status: string, createdAt: string) => {
-                    if (status === "delivered") return "Delivered"
-                    if (status === "pending") return "Processing"
-                    const orderDate = new Date(createdAt)
-                    const daysAgo = Math.floor((Date.now() - orderDate.getTime()) / (1000 * 60 * 60 * 24))
-                    if (status === "shipped") return `Shipped ${daysAgo}d ago`
-                    return `In ${daysAgo}d`
-                  }
-
-                  return (
-                    <div
-                      key={order.id}
-                      className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div className="space-y-1">
-                        <p className="text-sm font-semibold text-foreground">{order.order_id}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {order.items.length} item{order.items.length !== 1 ? "s" : ""} •{" "}
-                          {new Date(order.created_at).toLocaleDateString()}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-3 text-xs font-medium">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-3 py-1 ring-1 ${getStatusColor(order.status)}`}
-                        >
-                          <Truck className="size-3.5" />
-                          {order.status}
-                        </span>
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1 text-amber-800 ring-1 ring-amber-100">
-                          <Clock className="size-3.5" />
-                          {getEta(order.status, order.created_at)}
-                        </span>
-                      </div>
-                      <p className="text-sm font-semibold text-foreground">{formatNaira(Number(order.total_amount))}</p>
-                    </div>
-                  )
-                })
-              ) : (
-                <div className="py-4 text-sm text-muted-foreground">No orders yet. Place your first order to get started.</div>
-              )}
-            </div>
-          </div>
-
-          <div className="rounded-3xl border border-slate-100 bg-white/90 p-5 shadow-sm ring-1 ring-black/5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-semibold text-lime-700">Quick reorder</p>
-                <h2 className="text-lg font-semibold text-foreground">Your staples</h2>
-              </div>
-              <Button variant="ghost" size="sm" asChild>
-                <Link href="/products">Browse catalog</Link>
-              </Button>
-            </div>
-            <div className="mt-4 space-y-3">
-              {staples.length > 0 ? (
-                staples.map((product) => (
-                  <div
-                    key={product.id}
-                    className="flex items-center justify-between rounded-2xl border border-lime-100 bg-lime-50/60 px-4 py-3"
-                  >
-                    <div>
-                      <p className="text-sm font-semibold text-foreground">{product.name}</p>
-                      <p className="text-xs text-muted-foreground">{product.category?.name ?? "Uncategorized"}</p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <p className="text-sm font-semibold text-foreground">{formatNaira(Number(product.price))}</p>
-                      <Button size="sm" className="gap-2" asChild>
-                        <Link href={`/products/${product.id}`}>
-                          Reorder
-                          <ShoppingBasket className="size-4" />
-                        </Link>
-                      </Button>
-                    </div>
-                  </div>
-                ))
-              ) : (
-                <div className="rounded-2xl border border-slate-100 bg-white px-4 py-3 text-sm text-muted-foreground">
-                  No products yet. Browse the catalog to add items.
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
+    <main className="mx-auto max-w-5xl px-5 pt-8 sm:px-6 sm:pt-12">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-sm font-semibold uppercase tracking-[0.14em] text-harvest-700">My account</p>
+          <h1 className="mt-2 font-display text-4xl font-semibold text-brand-950">{heading}</h1>
+          <p className="mt-1 text-muted-foreground">
+            {firstTimer ? "We’re glad you’re here. Here’s how to get your first order." : me.email || me.username}
+          </p>
+        </div>
+        <Button asChild className="rounded-full">
+          <Link href="/products">
+            <ShoppingBasket className="size-4" /> Shop now
+          </Link>
+        </Button>
       </div>
-    </div>
+
+      {firstTimer ? (
+        <section className="mt-8 overflow-hidden rounded-3xl border border-brand-100 bg-white">
+          <div className="bg-brand-950 px-6 py-5 text-cream">
+            <p className="font-display text-xl font-semibold">Your first order in 4 easy steps</p>
+            <p className="mt-1 text-sm text-cream/70">Fresh from the farm, ready in your town.</p>
+          </div>
+          <ol className="divide-y divide-border">
+            {gettingStarted.map((step, i) => (
+              <li key={step.title} className="flex flex-wrap items-center gap-4 px-6 py-4">
+                <span
+                  className={cn(
+                    "flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-bold",
+                    step.done ? "bg-brand-700 text-cream" : "bg-brand-50 text-brand-800",
+                  )}
+                >
+                  {step.done ? <Check className="size-5" /> : i + 1}
+                </span>
+                <div className="min-w-48 flex-1">
+                  <p className={cn("flex items-center gap-2 font-semibold", step.done && "text-muted-foreground line-through")}>
+                    <step.icon className="size-4 text-brand-600" /> {step.title}
+                  </p>
+                  <p className="text-sm text-muted-foreground">{step.text}</p>
+                </div>
+                {step.action && !step.done ? (
+                  <Button asChild size="sm" className="rounded-full">
+                    <Link href={step.action.href}>{step.action.label}</Link>
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-cream/60 px-6 py-4 text-sm">
+            <span className="text-muted-foreground">Questions before you order? We’re a message away.</span>
+            <Button variant="outline" size="sm" className="rounded-full" onClick={() => openChat()}>
+              <MessageCircle className="size-4" /> Chat with us
+            </Button>
+          </div>
+        </section>
+      ) : (
+        <>
+          {me.email_verified === false ? (
+            <div className="mt-6 flex flex-col gap-3 rounded-2xl border border-harvest-300 bg-harvest-100/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="flex items-start gap-3 text-sm text-harvest-700">
+                <MailCheck className="mt-0.5 size-5 shrink-0" />
+                <span>
+                  <span className="font-semibold">Confirm your email to start ordering.</span> Enter the 6-digit code we sent to{" "}
+                  {me.email}.
+                </span>
+              </p>
+              <Button asChild size="sm" className="shrink-0 rounded-full">
+                <Link href="/verify-email?next=/buyer">Enter code</Link>
+              </Button>
+            </div>
+          ) : null}
+
+          <section className="mt-8 grid gap-4 sm:grid-cols-3">
+            {[
+              {
+                label: "Waiting for your payment",
+                value: toPay,
+                tone: toPay ? "text-harvest-700" : "",
+              },
+              { label: "In progress", value: active, tone: "" },
+              { label: "Picked up", value: delivered, tone: "" },
+            ].map((s) => (
+              <div key={s.label} className="rounded-2xl border border-border/70 bg-white p-5">
+                <p className="text-sm text-muted-foreground">{s.label}</p>
+                <p className={`mt-1 text-3xl font-bold tabular-nums ${s.tone}`}>{orders === null ? "…" : s.value}</p>
+              </div>
+            ))}
+          </section>
+        </>
+      )}
+
+      {firstTimer ? null : (
+        <section className="mt-10">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-2xl font-semibold text-brand-950">Recent orders</h2>
+            {list.length > 3 ? (
+              <Link href="/orders" className="text-sm font-semibold text-brand-700 hover:text-brand-900">
+                All orders ({list.length})
+              </Link>
+            ) : null}
+          </div>
+          <div className="mt-4 grid gap-4">
+            {orders === null ? (
+              <div className="h-40 animate-pulse rounded-2xl bg-muted" />
+            ) : list.length ? (
+              list.slice(0, 3).map((o) => <OrderCard key={o.id} order={o} />)
+            ) : (
+              <div className="rounded-2xl border border-dashed border-brand-200 bg-white/60 p-10 text-center">
+                <Package className="mx-auto size-8 text-brand-600" />
+                <p className="mt-3 font-semibold">No orders yet</p>
+                <p className="text-sm text-muted-foreground">Orders you place while signed in will appear here.</p>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      <section className="mt-10 flex flex-wrap gap-3 border-t border-border pt-8">
+        <Button asChild variant="outline" className="rounded-full">
+          <Link href="/forgot-password">
+            <KeyRound className="size-4" /> Change password
+          </Link>
+        </Button>
+        <Button variant="ghost" className="rounded-full text-muted-foreground" onClick={() => logoutAndRedirect(router, "/")}>
+          <LogOut className="size-4" /> Sign out
+        </Button>
+      </section>
+    </main>
   )
 }
