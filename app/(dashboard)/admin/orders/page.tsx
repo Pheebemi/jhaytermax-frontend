@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
-import { CheckCircle2, FileText, Loader2, Mail, MapPin, MessageCircle, Phone, RefreshCw, Search, StickyNote, UserRound, X, XCircle } from "lucide-react"
+import { CheckCircle2, ChevronDown, FileText, Loader2, Mail, MapPin, MessageCircle, Phone, RefreshCw, Search, StickyNote, UserRound, X, XCircle } from "lucide-react"
 import { toast } from "sonner"
 
 import { adminCard, adminField, AdminPageHeader, useEscape } from "@/components/admin/admin-shell"
@@ -22,6 +22,71 @@ const STATUS_TABS = [
   { value: "delivered", label: "Delivered" },
   { value: "cancelled", label: "Cancelled" },
 ]
+
+const ALL_STATUSES = ["pending", "confirmed", "processing", "shipped", "delivered", "cancelled"]
+
+/** Ask before risky changes. Returns false if the admin backs out. */
+function confirmStatusChange(order: Order, status: string) {
+  if (status === order.status) return false
+  if (status === "cancelled") {
+    return window.confirm(`Cancel ${order.order_id}? Its items go back into stock.`)
+  }
+  const fulfilling = ["confirmed", "processing", "shipped", "delivered"].includes(status)
+  if (fulfilling && order.payment_status !== "paid") {
+    const why =
+      order.payment_status === "review"
+        ? "Its bank transfer receipt hasn't been approved yet."
+        : "It hasn't been paid."
+    return window.confirm(
+      `${order.order_id}: ${why}
+
+Mark it “${STATUS_LABEL[status]}” anyway? Only do this if you've received the money another way.`
+    )
+  }
+  return true
+}
+
+/** Status dropdown for the orders list (no need to open each order). */
+function StatusSelect({ order, onUpdated }: { order: Order; onUpdated: (o: Order) => void }) {
+  const [saving, setSaving] = useState(false)
+  return (
+    <span className="relative inline-flex items-center" onClick={(e) => e.stopPropagation()}>
+      <select
+        value={order.status}
+        disabled={saving}
+        aria-label={`Status of ${order.order_id}`}
+        onChange={async (e) => {
+          const status = e.target.value
+          if (!confirmStatusChange(order, status)) return
+          setSaving(true)
+          try {
+            onUpdated(await updateOrderStatus(order.id, status))
+            toast.success(`${order.order_id}: ${STATUS_LABEL[status]}`)
+          } catch (err) {
+            toast.error("Couldn't update the order", { description: err instanceof Error ? err.message : undefined })
+          } finally {
+            setSaving(false)
+          }
+        }}
+        className={cn(
+          "cursor-pointer appearance-none rounded-full py-1 pl-3 pr-7 text-xs font-medium ring-1 outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-60",
+          STATUS_STYLE[order.status]?.replace("line-through", "")
+        )}
+      >
+        {ALL_STATUSES.map((s) => (
+          <option key={s} value={s}>
+            {STATUS_LABEL[s]}
+          </option>
+        ))}
+      </select>
+      {saving ? (
+        <Loader2 className="pointer-events-none absolute right-2 size-3 animate-spin" />
+      ) : (
+        <ChevronDown className="pointer-events-none absolute right-2 size-3 opacity-70" />
+      )}
+    </span>
+  )
+}
 
 const NEXT_STEP: Record<string, { status: string; label: string } | undefined> = {
   confirmed: { status: "processing", label: "Start packing" },
@@ -156,8 +221,7 @@ function OrderDetail({
   useEscape(onClose)
 
   const setStatus = async (status: string) => {
-    if (status === order.status) return
-    if (status === "cancelled" && !window.confirm(`Cancel ${order.order_id}? Its items go back into stock.`)) return
+    if (!confirmStatusChange(order, status)) return
     setSaving(status)
     try {
       const updated = await updateOrderStatus(order.id, status)
@@ -495,9 +559,7 @@ function OrdersView() {
                       </span>
                     </td>
                     <td className="px-4 py-3">
-                      <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium ring-1", STATUS_STYLE[o.status])}>
-                        {STATUS_LABEL[o.status] ?? o.status}
-                      </span>
+                      <StatusSelect order={o} onUpdated={replaceOrder} />
                     </td>
                     <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatNaira(Number(o.total_amount))}</td>
                   </tr>
