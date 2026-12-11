@@ -9,11 +9,13 @@ import {
   CHAT_READ_EVENT,
   chatTime,
   fetchMessages,
+  requestPerson,
   sendMessage,
   sendTyping,
   startConversation,
   useChatImage,
   type ChatMessage,
+  type ChatMode,
   type Conversation,
 } from "@/lib/chat"
 import { cn } from "@/lib/utils"
@@ -49,11 +51,24 @@ function ChatPhoto({ messageId }: { messageId: number }) {
 function Bubble({ m, mine }: { m: ChatMessage; mine: boolean }) {
   return (
     <div className={cn("flex flex-col gap-1", mine ? "items-end" : "items-start")}>
-      {!mine ? <span className="px-1 text-[11px] font-medium text-muted-foreground">{m.sender_name}</span> : null}
+      {!mine || m.from_bot ? (
+        <span className="flex items-center gap-1.5 px-1 text-[11px] font-medium text-muted-foreground">
+          {m.sender_name}
+          {m.from_bot ? (
+            <span className="rounded bg-harvest-100 px-1 py-px text-[9px] font-bold uppercase tracking-wide text-harvest-700">AI</span>
+          ) : null}
+        </span>
+      ) : null}
       <div
         className={cn(
           "max-w-[85%] space-y-2 rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed shadow-sm",
-          mine ? "rounded-br-md bg-brand-800 text-cream" : "rounded-bl-md border border-border/70 bg-white text-foreground"
+          mine && m.from_bot
+            ? "rounded-br-md bg-brand-100 text-brand-950"
+            : mine
+              ? "rounded-br-md bg-brand-800 text-cream"
+              : m.from_bot
+                ? "rounded-bl-md border border-brand-100 bg-brand-50 text-foreground"
+                : "rounded-bl-md border border-border/70 bg-white text-foreground"
         )}
       >
         {m.has_image ? <ChatPhoto messageId={m.id} /> : null}
@@ -77,6 +92,7 @@ export function ChatThread({
   intro,
   onStarted,
   onActivity,
+  onModeChange,
   className,
 }: {
   conversationId: number | null
@@ -86,11 +102,23 @@ export function ChatThread({
   intro?: React.ReactNode
   onStarted?: (c: Conversation) => void
   onActivity?: () => void
+  onModeChange?: (mode: ChatMode) => void
   className?: string
 }) {
   const [messages, setMessages] = useState<ChatMessage[] | null>(conversationId ? null : [])
   const [status, setStatus] = useState<"open" | "closed">("open")
   const [otherTyping, setOtherTyping] = useState(false)
+  const [botTyping, setBotTyping] = useState(false)
+  const [mode, setModeState] = useState<ChatMode>(viewer === "customer" && !conversationId ? "bot" : "human")
+  const [askingPerson, setAskingPerson] = useState(false)
+  const setMode = useCallback(
+    (m: ChatMode) => {
+      setModeState(m)
+      onModeChange?.(m)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  )
   const lastPing = useRef(0)
   const [text, setText] = useState("")
   const [photo, setPhoto] = useState<{ file: File; preview: string } | null>(null)
@@ -119,6 +147,9 @@ export function ChatThread({
       .then((data) => {
         if (!live) return
         setStatus(data.status)
+        setMode(data.mode)
+        setOtherTyping(data.typing)
+        setBotTyping(Boolean(data.bot_typing))
         setMessages([])
         append(data.messages)
         window.dispatchEvent(new Event(CHAT_READ_EVENT))
@@ -130,7 +161,9 @@ export function ChatThread({
         .then((data) => {
           if (!live) return
           setStatus(data.status)
+          setMode(data.mode)
           setOtherTyping(data.typing && !data.messages.length)
+          setBotTyping(Boolean(data.bot_typing) && !data.messages.length)
           if (data.messages.length) {
             append(data.messages)
             onActivity?.()
@@ -143,13 +176,13 @@ export function ChatThread({
       clearInterval(timer)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversationId, append])
+  }, [conversationId, append, setMode])
 
   // Keep the newest message (and the typing bubble) in view.
   useEffect(() => {
     const el = scroller.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [messages?.length, otherTyping])
+  }, [messages?.length, otherTyping, botTyping])
 
   // Tell the other side we're typing, at most every few seconds.
   const typed = (value: string) => {
@@ -188,9 +221,13 @@ export function ChatThread({
       if (conversationId) {
         append([await sendMessage(conversationId, body, photo?.file)])
         setStatus("open")
+        if (viewer === "staff") setMode("human") // replying takes the chat over from the assistant
+        else if (mode === "bot") setOtherTyping(true) // the assistant starts writing straight away
       } else {
         const res = await startConversation(body, photo?.file, orderId)
         append([res.message])
+        setMode(res.conversation.mode)
+        if (res.conversation.mode === "bot") setOtherTyping(true)
         onStarted?.(res.conversation)
       }
       setText("")
@@ -206,6 +243,24 @@ export function ChatThread({
 
   const mine = (m: ChatMessage) => (viewer === "staff" ? m.from_staff : !m.from_staff)
 
+  const askForPerson = async () => {
+    if (!conversationId) return
+    setAskingPerson(true)
+    try {
+      await requestPerson(conversationId)
+      setMode("human")
+      const data = await fetchMessages(conversationId, lastId.current)
+      append(data.messages)
+    } catch (err) {
+      toast.error((err as Error).message)
+    } finally {
+      setAskingPerson(false)
+    }
+  }
+
+  const typingLabel =
+    viewer === "staff" ? "Customer is typing…" : mode === "bot" ? "Jhaytermax Assistant is typing…" : "Jhaytermax Support is typing…"
+
   return (
     <div className={cn("flex min-h-0 flex-col", className)}>
       <div ref={scroller} className="flex-1 space-y-4 overflow-y-auto bg-cream/60 px-4 py-4">
@@ -217,7 +272,8 @@ export function ChatThread({
         ) : (
           messages.map((m) => <Bubble key={m.id} m={m} mine={mine(m)} />)
         )}
-        {otherTyping ? <TypingBubble label={viewer === "staff" ? "Customer is typing…" : "Jhaytermax Support is typing…"} /> : null}
+        {otherTyping ? <TypingBubble label={typingLabel} /> : null}
+        {viewer === "staff" && botTyping ? <TypingBubble label="Assistant is writing a reply…" /> : null}
         {status === "closed" ? (
           <p className="mx-auto w-fit rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground">
             {viewer === "staff" ? "Chat closed. The customer can reopen it by writing again." : "This chat was closed. Write again to reopen it."}
@@ -226,6 +282,19 @@ export function ChatThread({
       </div>
 
       <div className="border-t border-border bg-white p-3">
+        {viewer === "customer" && conversationId && mode === "bot" && status === "open" ? (
+          <p className="mb-2 text-xs text-muted-foreground">
+            You’re chatting with our AI assistant.{" "}
+            <button
+              type="button"
+              onClick={askForPerson}
+              disabled={askingPerson}
+              className="font-semibold text-brand-700 underline-offset-2 hover:underline disabled:opacity-60"
+            >
+              {askingPerson ? "Connecting…" : "Talk to a person"}
+            </button>
+          </p>
+        ) : null}
         {orderRef && !conversationId ? (
           <p className="mb-2 text-xs text-muted-foreground">
             About order <span className="font-semibold text-foreground">{orderRef}</span>

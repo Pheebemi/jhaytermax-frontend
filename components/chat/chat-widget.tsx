@@ -8,7 +8,7 @@ import { MessageCircle, MessageSquarePlus, X } from "lucide-react"
 import { ChatThread } from "@/components/chat/chat-thread"
 import { WhatsAppIcon } from "@/components/social-icons"
 import { ensureProfileWithRefresh, getTokens, type UserProfile } from "@/lib/auth"
-import { fetchConversations, fetchUnread, OPEN_CHAT_EVENT, type Conversation } from "@/lib/chat"
+import { fetchConversations, fetchUnread, OPEN_CHAT_EVENT, type ChatMode, type Conversation } from "@/lib/chat"
 import { site } from "@/lib/site"
 import { cn } from "@/lib/utils"
 
@@ -22,6 +22,7 @@ export function ChatWidget() {
   const [target, setTarget] = useState<Target | null>(null)
   const [current, setCurrent] = useState<Conversation | null>(null)
   const [unread, setUnread] = useState(0)
+  const [chatMode, setChatMode] = useState<ChatMode | null>(null)
 
   // Who is this? Staff use the dashboard instead, so the bubble hides for them.
   useEffect(() => {
@@ -111,9 +112,18 @@ export function ChatWidget() {
               <span className="absolute bottom-0 right-0 size-3 rounded-full border-2 border-brand-950 bg-emerald-400" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="font-semibold leading-tight">Jhaytermax Support</p>
+              <p className="flex items-center gap-1.5 font-semibold leading-tight">
+                {chatMode === "bot" ? "Jhaytermax Assistant" : "Jhaytermax Support"}
+                {chatMode === "bot" ? (
+                  <span className="rounded bg-harvest-300 px-1 py-px text-[9px] font-bold uppercase tracking-wide text-brand-950">AI</span>
+                ) : null}
+              </p>
               <p className="truncate text-xs text-cream/65">
-                {current?.order_ref ? `About order ${current.order_ref}` : "We usually reply within a few minutes"}
+                {current?.order_ref
+                  ? `About order ${current.order_ref}`
+                  : chatMode === "bot"
+                    ? "Instant answers · a person can take over anytime"
+                    : "We usually reply within a few minutes"}
               </p>
             </div>
             {signedIn && target?.id ? (
@@ -168,6 +178,7 @@ export function ChatWidget() {
               viewer="customer"
               orderId={target.orderId}
               orderRef={target.orderRef}
+              onModeChange={setChatMode}
               onStarted={(c) => {
                 setCurrent(c)
                 setTarget({ id: c.id })

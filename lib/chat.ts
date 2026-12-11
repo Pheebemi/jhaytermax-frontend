@@ -11,6 +11,8 @@ export type ChatMessage = {
   id: number
   body: string
   from_staff: boolean
+  /** Written by the AI assistant (from_staff is also true). */
+  from_bot?: boolean
   sender_name: string
   has_image: boolean
   created_at: string
@@ -19,6 +21,9 @@ export type ChatMessage = {
 export type Conversation = {
   id: number
   status: "open" | "closed"
+  /** "bot": the AI assistant is answering; "human": a person has the chat. */
+  mode: ChatMode
+  handoff_reason?: string
   customer_name: string
   customer_email: string
   order: number | null
@@ -29,12 +34,14 @@ export type Conversation = {
   created_at: string
 }
 
+export type ChatMode = "bot" | "human"
+
 async function json<T>(res: Response, fallback: string): Promise<T> {
   if (!res.ok) throw new Error(await readError(res, fallback))
   return res.json()
 }
 
-export async function fetchConversations(params: { status?: string; q?: string } = {}): Promise<Conversation[]> {
+export async function fetchConversations(params: { status?: string; q?: string; mode?: string } = {}): Promise<Conversation[]> {
   const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]).toString()
   return json(await fetchWithAuth(`${CHATS}${qs ? `?${qs}` : ""}`, { cache: "no-store" }), "Couldn't load chats")
 }
@@ -43,7 +50,7 @@ export async function fetchConversations(params: { status?: string; q?: string }
 export async function fetchMessages(
   id: number,
   after?: number
-): Promise<{ status: "open" | "closed"; messages: ChatMessage[]; typing: boolean }> {
+): Promise<{ status: "open" | "closed"; mode: ChatMode; messages: ChatMessage[]; typing: boolean; bot_typing?: boolean }> {
   const url = `${CHATS}${id}/messages/${after ? `?after=${after}` : ""}`
   return json(await fetchWithAuth(url, { cache: "no-store" }), "Couldn't load messages")
 }
@@ -85,7 +92,17 @@ export async function sendTyping(id: number): Promise<void> {
   await fetchWithAuth(`${CHATS}${id}/typing/`, { method: "POST" }).catch(() => undefined)
 }
 
-export async function fetchUnread(): Promise<{ unread: number; open?: number }> {
+/** Pass the chat to a person: the customer's "Talk to a person", or staff taking over. */
+export async function requestPerson(id: number): Promise<Conversation> {
+  return json(await fetchWithAuth(`${CHATS}${id}/handoff/`, { method: "POST" }), "Couldn't reach the team")
+}
+
+/** Staff: let the AI assistant answer this chat again. */
+export async function handBackToAssistant(id: number): Promise<Conversation> {
+  return json(await fetchWithAuth(`${CHATS}${id}/assistant/`, { method: "POST" }), "Couldn't hand back")
+}
+
+export async function fetchUnread(): Promise<{ unread: number; open?: number; assistant_enabled?: boolean }> {
   return json(await fetchWithAuth(`${CHATS}unread/`, { cache: "no-store" }), "Couldn't load unread count")
 }
 

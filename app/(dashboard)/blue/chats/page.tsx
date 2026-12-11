@@ -2,13 +2,20 @@
 
 import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
-import { ArrowLeft, CheckCircle2, MessageCircle, RotateCcw, Search } from "lucide-react"
+import { ArrowLeft, Bot, CheckCircle2, Hand, MessageCircle, RotateCcw, Search, UserRound } from "lucide-react"
 import { toast } from "sonner"
 
 import { adminCard, adminField, AdminPageHeader } from "@/components/admin/admin-shell"
 import { ChatThread } from "@/components/chat/chat-thread"
 import { Button } from "@/components/ui/button"
-import { chatTime, fetchConversations, setConversationOpen, type Conversation } from "@/lib/chat"
+import {
+  chatTime,
+  fetchConversations,
+  handBackToAssistant,
+  requestPerson,
+  setConversationOpen,
+  type Conversation,
+} from "@/lib/chat"
 import { cn } from "@/lib/utils"
 
 const TABS = [
@@ -22,12 +29,14 @@ export default function AdminChatsPage() {
   const [query, setQuery] = useState("")
   const [chats, setChats] = useState<Conversation[] | null>(null)
   const [selectedId, setSelectedId] = useState<number | null>(null)
+  // "human": chats a person needs to handle; "bot": chats the AI assistant is answering.
+  const [who, setWho] = useState<"" | "human" | "bot">("")
 
   const load = useCallback(() => {
-    return fetchConversations({ status: tab, q: query.trim() })
+    return fetchConversations({ status: tab, q: query.trim(), mode: who })
       .then(setChats)
       .catch((err) => toast.error(err.message))
-  }, [tab, query])
+  }, [tab, query, who])
 
   // Open a chat straight from an email link (?open=12).
   useEffect(() => {
@@ -59,11 +68,21 @@ export default function AdminChatsPage() {
     }
   }
 
+  const switchMode = async (c: Conversation) => {
+    try {
+      const updated = c.mode === "bot" ? await requestPerson(c.id) : await handBackToAssistant(c.id)
+      setChats((prev) => (prev ?? []).map((x) => (x.id === c.id ? updated : x)))
+      toast.success(updated.mode === "human" ? "You've taken over this chat" : "The assistant will answer this chat again")
+    } catch (err) {
+      toast.error((err as Error).message)
+    }
+  }
+
   return (
     <div>
       <AdminPageHeader
         title="Live chat"
-        description="Messages from customers. Replies appear in their chat window straight away, and they get an email if they've left the site."
+        description="The AI assistant answers customers first and passes a chat to you when it can't help (you get an email). Reply any time to take over; your replies appear in their chat straight away."
       />
 
       <div className={cn(adminCard, "grid h-[calc(100vh-13rem)] min-h-[520px] overflow-hidden lg:grid-cols-[340px_1fr]")}>
@@ -88,6 +107,16 @@ export default function AdminChatsPage() {
                   {t.label}
                 </button>
               ))}
+              <select
+                value={who}
+                onChange={(e) => setWho(e.target.value as "" | "human" | "bot")}
+                aria-label="Who is answering"
+                className="ml-auto rounded-full border border-border bg-white px-2 py-1 text-xs font-medium"
+              >
+                <option value="">Everyone</option>
+                <option value="human">Needs a person</option>
+                <option value="bot">Assistant</option>
+              </select>
             </div>
           </div>
           <ul className="flex-1 divide-y divide-border overflow-y-auto">
@@ -114,7 +143,18 @@ export default function AdminChatsPage() {
                             <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-harvest-500 text-[11px] font-bold text-brand-950">{c.unread}</span>
                           ) : null}
                         </span>
-                        {c.order_ref ? <span className="mt-1 inline-block rounded bg-muted px-1.5 py-0.5 font-mono text-[10px]">{c.order_ref}</span> : null}
+                        <span className="mt-1 flex flex-wrap gap-1">
+                          {c.mode === "bot" ? (
+                            <span className="inline-flex items-center gap-1 rounded bg-brand-50 px-1.5 py-0.5 text-[10px] font-medium text-brand-800">
+                              <Bot className="size-3" /> Assistant
+                            </span>
+                          ) : c.status === "open" ? (
+                            <span className="inline-flex items-center gap-1 rounded bg-harvest-100 px-1.5 py-0.5 text-[10px] font-medium text-harvest-700">
+                              <UserRound className="size-3" /> Needs a person
+                            </span>
+                          ) : null}
+                          {c.order_ref ? <span className="inline-block rounded bg-muted px-1.5 py-0.5 font-mono text-[10px]">{c.order_ref}</span> : null}
+                        </span>
                       </span>
                     </button>
                   </li>
@@ -146,7 +186,18 @@ export default function AdminChatsPage() {
                       </>
                     ) : null}
                   </p>
+                  {selected?.mode === "human" && selected.handoff_reason ? (
+                    <p className="mt-0.5 truncate text-xs text-harvest-700">Handed over: {selected.handoff_reason}</p>
+                  ) : selected?.mode === "bot" ? (
+                    <p className="mt-0.5 truncate text-xs text-brand-700">The AI assistant is answering. Reply to take over.</p>
+                  ) : null}
                 </div>
+                {selected ? (
+                  <Button variant="outline" size="sm" className="gap-1.5" onClick={() => switchMode(selected)}>
+                    {selected.mode === "bot" ? <Hand className="size-4" /> : <Bot className="size-4" />}
+                    {selected.mode === "bot" ? "Take over" : "Hand back to assistant"}
+                  </Button>
+                ) : null}
                 {selected ? (
                   <Button variant="outline" size="sm" className="gap-1.5" onClick={() => toggle(selected)}>
                     {selected.status === "open" ? <CheckCircle2 className="size-4" /> : <RotateCcw className="size-4" />}
@@ -154,7 +205,16 @@ export default function AdminChatsPage() {
                   </Button>
                 ) : null}
               </header>
-              <ChatThread key={selectedId} className="flex-1" conversationId={selectedId} viewer="staff" onActivity={load} />
+              <ChatThread
+                key={selectedId}
+                className="flex-1"
+                conversationId={selectedId}
+                viewer="staff"
+                onActivity={load}
+                onModeChange={(mode) =>
+                  setChats((prev) => (prev ?? []).map((x) => (x.id === selectedId && x.mode !== mode ? { ...x, mode } : x)))
+                }
+              />
             </>
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center text-muted-foreground">
