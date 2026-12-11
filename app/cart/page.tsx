@@ -123,7 +123,7 @@ export default function CartPage() {
               <dd className="font-medium tabular-nums">{formatNaira(subtotal)}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-muted-foreground">Delivery</dt>
+              <dt className="text-muted-foreground">Delivery to pickup point</dt>
               <dd className="text-muted-foreground">Calculated at checkout</dd>
             </div>
           </dl>

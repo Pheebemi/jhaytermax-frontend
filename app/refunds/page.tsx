@@ -26,7 +26,7 @@ export default function RefundsPage() {
         <ul>
           <li><strong>Missing, damaged or wrong items:</strong> we’ll replace them or refund their cost.</li>
           <li><strong>Order cancelled before dispatch:</strong> if you’ve paid, we refund the full amount.</li>
-          <li><strong>Change of mind:</strong> because most items are perishable, we can’t accept returns once delivered, unless the item is faulty.</li>
+          <li><strong>Change of mind:</strong> because most items are perishable, we can’t accept returns once collected, unless the item is faulty.</li>
         </ul>
         <p>Refunds are made by bank transfer to the account you paid from, usually within 5 working days of being agreed. For card payments, any payment fee charged by Paystack may not be refundable.</p>
       </section>

@@ -3,13 +3,14 @@
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
-import { ArrowRight, Loader2 } from "lucide-react"
+import { ArrowRight, Loader2, MessageCircle } from "lucide-react"
 
 import { ProductImage } from "@/components/product-card"
 import { Button } from "@/components/ui/button"
 import { ensureProfileWithRefresh, fetchOrders, getTokens, type Order, type UserProfile } from "@/lib/auth"
 import { formatNaira } from "@/lib/currency"
 import { manualPayHref, PAYMENT_LABEL, PAYMENT_STYLE, STATUS_LABEL, STATUS_STYLE, trackHref } from "@/lib/orders"
+import { openChat } from "@/lib/chat"
 import { cn } from "@/lib/utils"
 
 /** Signed-in customer + their orders. Sends visitors to sign in; admins to the dashboard. */
@@ -98,7 +99,15 @@ export function OrderCard({ order }: { order: Order }) {
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
         <p className="text-lg font-bold tabular-nums text-brand-900">{formatNaira(Number(order.total_amount))}</p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="rounded-full text-brand-700"
+            onClick={() => openChat({ orderId: order.id, orderRef: order.order_id })}
+          >
+            <MessageCircle className="size-3.5" /> Need help?
+          </Button>
           {order.access_token ? (
             <Button asChild variant="outline" size="sm" className="rounded-full">
               <Link href={trackHref(order.order_id, order.access_token)}>Track</Link>

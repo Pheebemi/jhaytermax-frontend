@@ -27,7 +27,7 @@ const description =
 export const metadata: Metadata = {
   metadataBase: new URL(site.url),
   title: {
-    default: "Jhaytermax Limited | Fresh from the farm, straight to your door",
+    default: "Jhaytermax Limited | Fresh from the farm, ready in your town",
     template: "%s | Jhaytermax",
   },
   description,
@@ -36,7 +36,7 @@ export const metadata: Metadata = {
     type: "website",
     siteName: "Jhaytermax Limited",
     locale: "en_NG",
-    title: "Jhaytermax Limited | Fresh from the farm, straight to your door",
+    title: "Jhaytermax Limited | Fresh from the farm, ready in your town",
     description,
     images: [{ url: "/brand/logo-stacked.png", width: 1000, height: 661, alt: "Jhaytermax Limited" }],
   },

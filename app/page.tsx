@@ -92,13 +92,13 @@ export default function Home() {
           <div className="animate-in fade-in slide-in-from-bottom-4 duration-700">
             <p className="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-white/70 px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-brand-700">
               <span className="size-1.5 rounded-full bg-brand-500" />
-              Farm-fresh · Delivered across Nigeria
+              Farm-fresh · Pickup in towns across Nigeria
             </p>
 
             <h1 className="mt-6 font-display text-[2.75rem] font-semibold leading-[1.05] text-brand-950 sm:text-6xl lg:text-[4.25rem]">
               Fresh from the farm.{" "}
               <span className="relative italic text-brand-700 sm:whitespace-nowrap">
-                Straight to your door.
+                Ready in your town.
                 <svg aria-hidden viewBox="0 0 300 12" className="absolute -bottom-2 left-0 h-3 w-full text-harvest-500" preserveAspectRatio="none">
                   <path d="M2 9c60-6 140-8 296-4" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
                 </svg>
@@ -127,7 +127,7 @@ export default function Home() {
             <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm text-foreground/70">
               <span className="inline-flex items-center gap-2"><BadgeCheck className="size-4 text-brand-600" /> Quality-checked</span>
               <span className="inline-flex items-center gap-2"><ShieldCheck className="size-4 text-brand-600" /> Secure payments</span>
-              <span className="inline-flex items-center gap-2"><Truck className="size-4 text-brand-600" /> Doorstep delivery</span>
+              <span className="inline-flex items-center gap-2"><Truck className="size-4 text-brand-600" /> Pickup in your town</span>
             </div>
           </div>
 
@@ -277,7 +277,7 @@ export default function Home() {
               <h2 className="mt-3 font-display text-3xl font-semibold leading-tight sm:text-4xl">
                 Three steps from our farms to your kitchen.
               </h2>
-              <p className="mt-4 text-cream/70">No haggling, no guesswork. Just good produce, delivered.</p>
+              <p className="mt-4 text-cream/70">No haggling, no guesswork. Just good produce, waiting for you in your town.</p>
               <Button asChild size="lg" className="mt-8 rounded-full bg-harvest-300 px-7 text-brand-950 hover:bg-harvest-500">
                 <Link href="/products">
                   Start shopping

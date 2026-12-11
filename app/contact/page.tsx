@@ -1,7 +1,8 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { Clock, Mail, MapPin, PackageSearch, Phone } from "lucide-react"
+import { Clock, Mail, MapPin, MessageCircle, PackageSearch, Phone } from "lucide-react"
 
+import { OpenChatButton } from "@/components/chat/open-chat-button"
 import { FacebookIcon, InstagramIcon, WhatsAppIcon } from "@/components/social-icons"
 
 import { site } from "@/lib/site"
@@ -42,7 +43,22 @@ export default function ContactPage() {
         Questions about an order, pickup, or buying in bulk for your shop or business? Reach us any of these ways.
       </p>
 
-      <div className="mt-10 grid gap-4 sm:grid-cols-2">
+      <div className="mt-10 flex flex-col gap-4 rounded-2xl border-2 border-brand-200 bg-brand-50 p-6 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex gap-4">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-800 text-cream">
+            <MessageCircle className="size-5" />
+          </span>
+          <div>
+            <p className="font-display text-xl font-semibold text-brand-950">Live chat</p>
+            <p className="text-sm text-foreground/70">
+              Chat with our team right here. Got a damaged or wrong item? Send us a photo in the chat.
+            </p>
+          </div>
+        </div>
+        <OpenChatButton className="shrink-0 rounded-full bg-brand-800 px-5 py-2.5 text-sm font-semibold text-cream hover:bg-brand-900" />
+      </div>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
         {methods.map(({ icon: Icon, label, value, href, hint }) => {
           const body = (
             <>

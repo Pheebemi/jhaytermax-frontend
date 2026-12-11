@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation"
 
+import { ChatWidget } from "@/components/chat/chat-widget"
 import { SiteFooter } from "@/components/site-footer"
 import { SiteHeader } from "@/components/site-header"
 
@@ -19,6 +20,7 @@ export default function SiteChrome({ children }: { children: React.ReactNode }) 
       <SiteHeader />
       <div className="flex-1">{children}</div>
       <SiteFooter />
+      <ChatWidget />
     </div>
   )
 }

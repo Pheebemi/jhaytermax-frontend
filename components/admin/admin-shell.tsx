@@ -10,6 +10,7 @@ import {
   Loader2,
   LogOut,
   Menu,
+  MessageCircle,
   Package,
   ShoppingBag,
   Tags,
@@ -19,11 +20,13 @@ import {
 
 import { BrandMark, LogoMark } from "@/components/brand"
 import { ensureProfileWithRefresh, getTokens, logoutAndRedirect, type UserProfile } from "@/lib/auth"
+import { CHAT_READ_EVENT, fetchUnread } from "@/lib/chat"
 import { cn } from "@/lib/utils"
 
 const nav = [
   { href: "/blue", label: "Overview", icon: LayoutDashboard },
   { href: "/blue/orders", label: "Orders", icon: Package },
+  { href: "/blue/chats", label: "Live chat", icon: MessageCircle },
   { href: "/blue/products", label: "Products", icon: ShoppingBag },
   { href: "/blue/categories", label: "Categories", icon: Tags },
   { href: "/blue/delivery", label: "Pickup towns", icon: Truck },
@@ -40,6 +43,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const router = useRouter()
   const [me, setMe] = useState<UserProfile | null>(null)
   const [open, setOpen] = useState(false)
+  const [waiting, setWaiting] = useState(0) // chats with unread customer messages
 
   useEffect(() => {
     const toLogin = (reason?: string) =>
@@ -57,6 +61,24 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     // Only on first load; navigation between admin pages keeps the session.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    if (!me) return
+    let live = true
+    const load = () =>
+      document.visibilityState === "visible" &&
+      fetchUnread()
+        .then((r) => live && setWaiting(r.unread))
+        .catch(() => {})
+    load()
+    const timer = setInterval(load, 15000)
+    window.addEventListener(CHAT_READ_EVENT, load)
+    return () => {
+      live = false
+      clearInterval(timer)
+      window.removeEventListener(CHAT_READ_EVENT, load)
+    }
+  }, [me, pathname])
 
   if (!me) {
     return (
@@ -90,7 +112,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             )}
           >
             <Icon className={cn("size-4", isActive(href) ? "text-harvest-300" : "")} />
-            {label}
+            <span className="flex-1">{label}</span>
+            {href === "/blue/chats" && waiting > 0 ? (
+              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-harvest-300 px-1.5 text-[11px] font-bold text-brand-950">
+                {waiting}
+              </span>
+            ) : null}
           </Link>
         ))}
       </nav>

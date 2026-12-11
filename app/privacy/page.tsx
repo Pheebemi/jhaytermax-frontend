@@ -11,7 +11,7 @@ export default function PrivacyPage() {
       <section>
         <h2>What we collect</h2>
         <ul>
-          <li><strong>Order details:</strong> your name, phone number, email, delivery address and what you ordered.</li>
+          <li><strong>Order details:</strong> your name, phone number, email, pickup town and what you ordered.</li>
           <li><strong>Payment details:</strong> for bank transfers, the receipt you upload and the name on the paying account. Card payments are handled by Paystack; we never see or store your card number.</li>
           <li><strong>Account details</strong> (if you create one): your email and an encrypted password.</li>
         </ul>
@@ -20,7 +20,7 @@ export default function PrivacyPage() {
         <h2>Why we use it</h2>
         <ul>
           <li>To process, dispatch and support your order, and to confirm your payment.</li>
-          <li>To send you emails about your order (confirmation, payment, delivery).</li>
+          <li>To send you emails about your order (confirmation, payment, pickup).</li>
           <li>To keep records required for accounting and tax.</li>
         </ul>
         <p>We don’t sell your data or send you marketing without your permission.</p>
